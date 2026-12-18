@@ -1,0 +1,19 @@
+{
+  "name": "crosstrail",
+  "version": "1.0.0",
+  "description": "Cross-channel account-takeover defense powered by Yugabyte Meko collective memory and PostgreSQL.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "node src/server.js",
+    "benchmark": "node scripts/run-benchmark.js",
+    "benchmark:live": "node scripts/run-benchmark.js --live-llm",
+    "build:static": "node scripts/build-static.js",
+    "test": "node --test test/*.test.js",
+    "verify": "node scripts/verify-submission.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "pg": "^8.16.0"
+  }
+}

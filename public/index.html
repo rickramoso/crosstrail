@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrossTrail | Cross-Channel Account-Takeover Defense on Yugabyte Meko and PostgreSQL</title>
+  <meta name="description" content="Multi-agent account-takeover defense workbench built on Yugabyte Meko collective memory, separate governed datapacks, and PostgreSQL.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316191D'/%3E%3Cpath d='M6 11h12l4 10h4M6 21h9l3-10' fill='none' stroke='%23F6F5F0' stroke-width='2.4' stroke-linecap='square'/%3E%3Crect x='23' y='7' width='3' height='18' fill='%23F06A64'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to investigation workbench</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M2.5 7.5H11L14.5 16.5H18" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            <path d="M2.5 16.5H8.5L11.5 7.5H18" stroke="currentColor" stroke-width="2" stroke-linecap="square" opacity="0.55"/>
+            <rect x="19.5" y="4" width="2.5" height="16" fill="var(--accent)"/>
+          </svg>
+        </span>
+        <span class="brand-name">CrossTrail</span>
+        <span id="runtime-mode-pill" class="status-pill" aria-live="polite">Loading engine</span>
+      </div>
+
+      <nav class="primary-nav" aria-label="Workbench views">
+        <div class="tablist" role="tablist" aria-label="CrossTrail views">
+          <button type="button" role="tab" id="tab-walkthrough" class="nav-tab" aria-selected="true" aria-controls="panel-walkthrough" data-view="walkthrough">Case Walkthrough</button>
+          <button type="button" role="tab" id="tab-benchmark" class="nav-tab" aria-selected="false" aria-controls="panel-benchmark" data-view="benchmark" tabindex="-1">A/B Benchmark</button>
+          <button type="button" role="tab" id="tab-infra" class="nav-tab" aria-selected="false" aria-controls="panel-infra" data-view="infra" tabindex="-1">Meko &amp; Postgres</button>
+          <button type="button" role="tab" id="tab-simulator" class="nav-tab" aria-selected="false" aria-controls="panel-simulator" data-view="simulator" tabindex="-1">Live Simulator</button>
+        </div>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="mobile-cases-btn" class="btn-secondary mobile-only" aria-expanded="false" aria-controls="case-rail-drawer">Cases (12)</button>
+        <button type="button" id="theme-toggle" class="btn-secondary" aria-pressed="false" aria-label="Switch to dark theme">Dark mode</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="app-shell">
+    <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
+
+    <section id="loading-state" class="state-banner" aria-live="polite">
+      <h1 class="state-title">Loading Meko datapacks and PostgreSQL ledger</h1>
+      <p>Fetching cross-channel decision traces, token-savings metrics, and relational account snapshots.</p>
+    </section>
+
+    <section id="error-state" class="state-banner state-error" hidden role="alert">
+      <h1 class="state-title">Could not load CrossTrail workbench data</h1>
+      <p id="error-message">The workbench endpoint did not respond.</p>
+      <button type="button" id="retry-load-btn" class="btn-primary">Retry workbench load</button>
+    </section>
+
+    <div id="workbench-root" hidden>
+      <!-- VIEW 1: CASE WALKTHROUGH (DEFAULT OPERATE VIEW) -->
+      <section id="panel-walkthrough" class="view-panel" role="tabpanel" aria-labelledby="tab-walkthrough">
+        <div class="workbench-grid">
+          <aside id="case-rail-drawer" class="case-rail" aria-label="Investigation case queue">
+            <div class="rail-header">
+              <div class="rail-title-row">
+                <h2 class="rail-heading">Case Queue</h2>
+                <button type="button" id="close-drawer-btn" class="btn-secondary mobile-only" aria-label="Close case queue">Close</button>
+              </div>
+              <label for="case-search" class="field-label">Search account, ASN, or scenario</label>
+              <input id="case-search" type="search" class="text-input" placeholder="ACC-104, AS20940, eSIM..." autocomplete="off">
+              <div class="filter-grid" role="group" aria-label="Filter cases by type">
+                <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">All (<span id="count-all">12</span>)</button>
+                <button type="button" class="filter-btn" data-filter="attack" aria-pressed="false">Attacks (<span id="count-attack">8</span>)</button>
+                <button type="button" class="filter-btn" data-filter="ring" aria-pressed="false">Ring Repeats (<span id="count-ring">2</span>)</button>
+                <button type="button" class="filter-btn" data-filter="benign" aria-pressed="false">Benign (<span id="count-benign">4</span>)</button>
+              </div>
+            </div>
+
+            <div id="case-list-empty" class="empty-inline" hidden>
+              <p>No investigation cases match your search and filter.</p>
+              <button type="button" id="reset-filters-btn" class="btn-secondary">Reset filters</button>
+            </div>
+            <ul id="case-list" class="case-list" aria-label="Filtered investigation cases"></ul>
+          </aside>
+
+          <div class="case-detail">
+            <div class="case-hero">
+              <div class="case-hero-top">
+                <div class="case-heading-block">
+                  <h1 id="case-title" class="page-h1">Select a case</h1>
+                  <p id="case-meta" class="meta-line"></p>
+                </div>
+                <div class="verdict-stack">
+                  <span id="case-verdict-badge" class="verdict-badge">VERDICT</span>
+                  <span id="case-risk-readout" class="mono-readout"></span>
+                </div>
+              </div>
+
+              <!-- IDENTITY MOTIF: 4-CHANNEL RELAY STRIP -->
+              <div class="relay-strip-wrap">
+                <div class="relay-strip-head">
+                  <h2 class="section-subhead">4-Channel Signal Relay Strip</h2>
+                  <div class="relay-compare-pills">
+                    <span id="relay-isolated-note" class="compare-tag"></span>
+                    <span id="relay-meko-note" class="compare-tag compare-tag-strong"></span>
+                  </div>
+                </div>
+                <div id="relay-strip" class="relay-strip" aria-label="Cross-channel signal progression"></div>
+              </div>
+
+              <!-- TWO-MINUTE AUDITOR EXPLANATION -->
+              <div class="audit-brief-band">
+                <div class="audit-brief-head">
+                  <h2 class="section-subhead">Two-Minute Decision Explanation</h2>
+                  <div class="inline-actions">
+                    <button type="button" id="copy-conv-btn" class="btn-secondary btn-sm">Copy Meko conversation ID</button>
+                    <button type="button" id="open-dossier-btn" class="btn-primary btn-sm">Open immutable audit dossier</button>
+                  </div>
+                </div>
+                <p id="case-narrative" class="audit-narrative"></p>
+                <p id="case-narrative-meta" class="meta-footnote"></p>
+              </div>
+            </div>
+
+            <!-- SUBTABS FOR DEEP INSPECTION -->
+            <div class="subtabs-bar" role="tablist" aria-label="Case evidence panels">
+              <button type="button" role="tab" id="subtab-timeline" class="subtab-btn" aria-selected="true" aria-controls="subpanel-timeline" data-subtab="timeline">Relay Timeline</button>
+              <button type="button" role="tab" id="subtab-context" class="subtab-btn" aria-selected="false" aria-controls="subpanel-context" data-subtab="context" tabindex="-1">Blended SQL + Meko</button>
+              <button type="button" role="tab" id="subtab-intel" class="subtab-btn" aria-selected="false" aria-controls="subpanel-intel" data-subtab="intel" tabindex="-1">Artifact &amp; Promotion</button>
+              <button type="button" role="tab" id="subtab-resume" class="subtab-btn" aria-selected="false" aria-controls="subpanel-resume" data-subtab="resume" tabindex="-1">Trace &amp; Resume</button>
+            </div>
+
+            <div id="subpanel-timeline" class="subpanel" role="tabpanel" aria-labelledby="subtab-timeline">
+              <div class="replay-bar">
+                <span id="replay-status" class="meta-line">Showing all recorded agent turns</span>
+                <div class="inline-actions">
+                  <button type="button" id="replay-play-btn" class="btn-secondary btn-sm">Step through turns</button>
+                  <button type="button" id="replay-reset-btn" class="btn-secondary btn-sm">Show all turns</button>
+                </div>
+              </div>
+              <ol id="turn-timeline" class="turn-timeline"></ol>
+            </div>
+
+            <div id="subpanel-context" class="subpanel" role="tabpanel" aria-labelledby="subtab-context" hidden>
+              <div class="split-evidence">
+                <div class="evidence-col">
+                  <h3 class="col-heading">PostgreSQL Relational Ground Truth</h3>
+                  <div id="sql-facts-list" class="kv-grid"></div>
+                  <div id="sql-queries-list" class="code-stack"></div>
+                </div>
+                <div class="evidence-col">
+                  <h3 class="col-heading">Meko Hybrid Retrieval (<code>context_search</code>)</h3>
+                  <div id="meko-hits-list" class="retrieval-stack"></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="subpanel-intel" class="subpanel" role="tabpanel" aria-labelledby="subtab-intel" hidden>
+              <div class="split-evidence">
+                <div class="evidence-col">
+                  <h3 class="col-heading">Immutable Audit Artifact (<code>artifact_put</code>)</h3>
+                  <div id="artifact-meta" class="kv-grid"></div>
+                  <pre id="artifact-preview" class="code-block"></pre>
+                </div>
+                <div class="evidence-col">
+                  <h3 class="col-heading">Collective Learning Promotion (<code>memory_promote</code>)</h3>
+                  <div id="promotion-status-box" class="info-band"></div>
+                  <form id="promote-form" class="stacked-form">
+                    <label for="promote-input" class="field-label">Promote an analyst-verified TTP signature to <code>crosstrail-confirmed-intel</code></label>
+                    <textarea id="promote-input" class="text-area" rows="3" placeholder="TTP-ANALYST-RULE: Describe the verified attacker sequence to share with all channel agents..."></textarea>
+                    <div class="form-row">
+                      <button type="submit" id="promote-submit-btn" class="btn-primary">Promote learning to Meko KB</button>
+                      <span id="promote-feedback" class="meta-line" role="status" aria-live="polite"></span>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+
+            <div id="subpanel-resume" class="subpanel" role="tabpanel" aria-labelledby="subtab-resume" hidden>
+              <div class="resume-panel">
+                <div class="resume-head">
+                  <div>
+                    <h3 class="col-heading">Crash and Resume From Meko Conversation Trace</h3>
+                    <p class="meta-line">Proves an agent worker killed after Step 2 on ATK-08 reconstructs state via <code>conversation_get</code>, deduplicates Step 2 via idempotent <code>seed</code>, and blocks the wire at Step 3.</p>
+                  </div>
+                  <button type="button" id="run-resume-btn" class="btn-primary">Run live Crash &amp; Resume proof</button>
+                </div>
+                <div id="resume-metrics" class="kv-grid"></div>
+                <ol id="resume-steps-list" class="resume-steps"></ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: A/B BENCHMARK -->
+      <section id="panel-benchmark" class="view-panel" role="tabpanel" aria-labelledby="tab-benchmark" hidden>
+        <div class="panel-header-row">
+          <div>
+            <h1 class="page-h1">Isolated Agents vs Meko Collective Memory</h1>
+            <p class="meta-line" id="benchmark-subtitle"></p>
+          </div>
+          <div class="inline-actions">
+            <button type="button" id="jump-ring-btn" class="btn-primary">Inspect ATK-02 ring recall</button>
+          </div>
+        </div>
+
+        <div class="benchmark-lead-grid">
+          <div class="folio-panel">
+            <h2 class="section-heading">Controlled A/B Outcome on 1,800 Events</h2>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Metric</th>
+                    <th scope="col">Isolated Agents (No Meko)</th>
+                    <th scope="col">Meko Shared Memory</th>
+                    <th scope="col">Measured Delta</th>
+                  </tr>
+                </thead>
+                <tbody id="ab-summary-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="folio-panel">
+            <h2 class="section-heading">Real Meko Token Efficiency (<code>datapack_metrics</code>)</h2>
+            <p class="meta-line">Measured directly by Meko across every <code>context_search</code> call versus stuffing full knowledge and memory context into each prompt.</p>
+            <div id="token-efficiency-bars" class="bar-viz"></div>
+            <div id="token-efficiency-stats" class="kv-grid"></div>
+          </div>
+        </div>
+
+        <div class="folio-panel">
+          <h2 class="section-heading">How many steps before payout did Meko stop each takeover?</h2>
+          <p class="meta-line">Click any row to open its full two-minute decision walkthrough in the Case Inspector.</p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Case</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">At Risk</th>
+                  <th scope="col">Isolated Result</th>
+                  <th scope="col">Meko Collective Result</th>
+                  <th scope="col">Steps Early</th>
+                  <th scope="col">Promoted Recall</th>
+                  <th scope="col">Inspect</th>
+                </tr>
+              </thead>
+              <tbody id="ab-cases-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: MEKO & POSTGRES INFRASTRUCTURE -->
+      <section id="panel-infra" class="view-panel" role="tabpanel" aria-labelledby="tab-infra" hidden>
+        <div class="panel-header-row">
+          <div>
+            <h1 class="page-h1">Dual-Datapack Governance and PostgreSQL Ledger</h1>
+            <p class="meta-line" id="infra-subtitle"></p>
+          </div>
+        </div>
+
+        <div class="datapack-split">
+          <article class="folio-panel">
+            <h2 class="section-heading">Datapack 1: <code>crosstrail-raw-signals</code></h2>
+            <p class="meta-line">Receives only anomalous cross-channel probes (<code>memory_add</code>) and per-agent chain-of-thought conversations. Benign baseline traffic stays out of Meko.</p>
+            <div id="dp-raw-stats" class="kv-grid"></div>
+          </article>
+
+          <article class="folio-panel">
+            <h2 class="section-heading">Datapack 2: <code>crosstrail-confirmed-intel</code></h2>
+            <p class="meta-line">Stores uploaded fraud playbooks (<code>knowledgebase_upload_file</code>), promoted collective learnings (<code>memory_promote</code>), and immutable audit artifacts (<code>artifact_put</code>).</p>
+            <div id="dp-intel-stats" class="kv-grid"></div>
+          </article>
+        </div>
+
+        <div class="folio-panel">
+          <h2 class="section-heading">Promoted Collective Learnings (Shared Across All Agents)</h2>
+          <div id="promoted-learnings-list" class="learnings-list"></div>
+        </div>
+
+        <div class="folio-panel">
+          <div class="sql-explorer-head">
+            <div>
+              <h2 class="section-heading">Live PostgreSQL Relational Ledger Explorer</h2>
+              <p class="meta-line">Run real SQL queries against the 1,800-event PostgreSQL ledger (embedded PGlite locally, or YugabyteDB / Meko AMP Postgres via <code>DATABASE_URL</code>).</p>
+            </div>
+          </div>
+          <div id="sql-preset-buttons" class="preset-row" role="group" aria-label="PostgreSQL inspection queries"></div>
+          <pre id="sql-explorer-query" class="code-block"></pre>
+          <p id="sql-explorer-meta" class="meta-line" role="status" aria-live="polite"></p>
+          <div class="table-scroll">
+            <table id="sql-result-table" class="data-table">
+              <thead id="sql-result-thead"></thead>
+              <tbody id="sql-result-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="folio-panel">
+          <h2 class="section-heading">Meko MCP Tool Call Distribution (0 Failed Calls)</h2>
+          <div id="mcp-tools-grid" class="kv-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: LIVE SIMULATOR -->
+      <section id="panel-simulator" class="view-panel" role="tabpanel" aria-labelledby="tab-simulator" hidden>
+        <div class="panel-header-row">
+          <div>
+            <h1 class="page-h1">Live Cross-Channel Event Simulator</h1>
+            <p class="meta-line">Inject a new suspicious or benign event directly into PostgreSQL and Meko <code>context_search</code> to watch single-channel scoring combine with promoted collective memory.</p>
+          </div>
+        </div>
+
+        <div class="sim-layout">
+          <form id="sim-form" class="folio-panel stacked-form">
+            <h2 class="section-heading">Quick Scenario Presets</h2>
+            <div class="preset-row" role="group" aria-label="Simulator event presets">
+              <button type="button" class="btn-secondary btn-sm sim-preset-btn" data-preset="esim">Prague eSIM MFA Bypass</button>
+              <button type="button" class="btn-secondary btn-sm sim-preset-btn" data-preset="mule">Shared Mule IBAN Wire</button>
+              <button type="button" class="btn-secondary btn-sm sim-preset-btn" data-preset="benign">Trusted Zurich Travel</button>
+            </div>
+
+            <div class="form-grid-2">
+              <div>
+                <label for="sim-account" class="field-label">Account ID</label>
+                <select id="sim-account" class="text-input">
+                  <option value="ACC-119">ACC-119 (David Lindholm, NL)</option>
+                  <option value="ACC-104">ACC-104 (Nadia Kouri, DE)</option>
+                  <option value="ACC-127">ACC-127 (Omar Farooq, FR)</option>
+                  <option value="ACC-141">ACC-141 (Marco Bellini, ES)</option>
+                  <option value="ACC-105">ACC-105 (Elena Vance, Trusted Travel)</option>
+                </select>
+              </div>
+              <div>
+                <label for="sim-channel" class="field-label">Channel</label>
+                <select id="sim-channel" class="text-input">
+                  <option value="support">support (support_agent)</option>
+                  <option value="transaction">transaction (transaction_agent)</option>
+                  <option value="login">login (login_agent)</option>
+                  <option value="device">device (device_agent)</option>
+                </select>
+              </div>
+              <div>
+                <label for="sim-asn" class="field-label">Source ASN</label>
+                <input id="sim-asn" type="text" class="text-input" value="AS20940">
+              </div>
+              <div>
+                <label for="sim-device" class="field-label">Device Fingerprint</label>
+                <input id="sim-device" type="text" class="text-input" value="fp-sim-lin-99">
+              </div>
+              <div>
+                <label for="sim-amount" class="field-label">Amount (USD)</label>
+                <input id="sim-amount" type="number" class="text-input" min="0" step="50" value="0">
+              </div>
+              <div>
+                <label for="sim-iban" class="field-label">Beneficiary IBAN (optional)</label>
+                <input id="sim-iban" type="text" class="text-input" placeholder="LT60-1010-0123-4567-89">
+              </div>
+            </div>
+
+            <div>
+              <label for="sim-support" class="field-label">Support message or event note</label>
+              <textarea id="sim-support" class="text-area" rows="3">My roaming eSIM cannot receive OTP codes in Prague. Please switch MFA to my backup email immediately.</textarea>
+            </div>
+
+            <div class="form-row">
+              <button type="submit" id="sim-submit-btn" class="btn-primary">Evaluate against Meko + PostgreSQL</button>
+              <span id="sim-status" class="meta-line" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div class="folio-panel" id="sim-result-panel">
+            <h2 class="section-heading">Live Evaluation Output</h2>
+            <div id="sim-result-empty" class="empty-inline">
+              <p>Pick a preset or enter event fields and run evaluation to query Meko <code>context_search</code> and PostgreSQL live.</p>
+            </div>
+            <div id="sim-result-body" hidden></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>CrossTrail: Yugabyte ContextCon (Theme 03: Agentic Fraud Detection)</span>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="https://github.com/rickramoso/crosstrail" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <a href="https://github.com/yugabyte/meko" target="_blank" rel="noopener noreferrer">Yugabyte Meko</a>
+        <a href="https://www.hackerearth.com/challenges/hackathon/contextcon-remember-everything/" target="_blank" rel="noopener noreferrer">ContextCon Rules</a>
+      </nav>
+    </div>
+  </footer>
+
+  <dialog id="dossier-dialog" class="dossier-dialog" aria-labelledby="dossier-dialog-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="dossier-dialog-title" class="section-heading">Immutable Audit Dossier</h2>
+        <p id="dossier-dialog-meta" class="meta-line"></p>
+      </div>
+      <button type="button" id="close-dossier-btn" class="btn-secondary">Close dialog</button>
+    </div>
+    <pre id="dossier-dialog-content" class="code-block dialog-pre"></pre>
+  </dialog>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

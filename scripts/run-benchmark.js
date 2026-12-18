@@ -23,6 +23,7 @@ console.log('\nA/B COMPARISON:');
 console.log('  Isolated    :', report.ab_comparison.isolated);
 console.log('  Meko Shared :', report.ab_comparison.meko_shared);
 console.log('  Token Savings:', report.ab_comparison.token_efficiency);
+console.log('  LLM Savings  :', report.ab_comparison.llm_efficiency);
 console.log('\nCRASH & RESUME PROOF (ATK-08):', report.crash_resume_proof);
 console.log('\nMCP CALLS SUMMARY:', report.meko_mcp_calls_summary.total_calls, 'total,', report.meko_mcp_calls_summary.failed_calls, 'failed');
 console.log('By tool:', report.meko_mcp_calls_summary.by_tool);

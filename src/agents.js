@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { extractMekoTokenStats } from './meko-client.js';
 
 export function channelToAgent(channel) {
   switch (channel) {
@@ -140,24 +141,72 @@ export function evaluateSingleChannel(event, pgCtx) {
   }
 
   return {
-    localScore: Math.min(score, 78), // Single isolated channel never exceeds 78 without cross-channel corroboration
+    localScore: Math.min(score, 100),
     signalSummary: reasons.join('; ') || `Routine ${event.channel} event (${event.event_type})`,
     reasons,
   };
 }
 
-function buildSearchQuery(event, single) {
+const DOMAIN_STOPWORDS = new Set([
+  'with', 'from', 'that', 'this', 'have', 'been', 'were', 'into', 'over', 'after', 'before',
+  'account', 'event', 'step', 'risk', 'score', 'signal', 'channel', 'check', 'user', 'customer',
+  'postgres', 'postgresql', 'meko', 'agent', 'true', 'false', 'null', 'none', 'only', 'also',
+  'under', 'above', 'their', 'there', 'which', 'while', 'when', 'where', 'please', 'immediately',
+]);
+
+function extractDomainTokens(text) {
+  const words = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !DOMAIN_STOPWORDS.has(w));
+  return new Set(words);
+}
+
+function buildMemoryQuery(event, single) {
   const parts = [
-    `account ${event.account_id}`,
+    event.account_id,
     event.channel,
-    event.event_type,
-    `ASN ${event.asn}`,
+    event.asn,
     event.device_fingerprint,
+    single.reasons[0] ? single.reasons[0].slice(0, 120) : event.event_type,
   ];
-  if (event.beneficiary_iban) parts.push(`IBAN ${event.beneficiary_iban}`);
-  if (event.support_text) parts.push(event.support_text.slice(0, 180));
+  if (event.beneficiary_iban) parts.push(event.beneficiary_iban);
+  return parts.filter(Boolean).join(' ');
+}
+
+function buildIntelQuery(event, single, priorRiskSignals) {
+  const parts = [];
+  if (event.support_text) parts.push(event.support_text.slice(0, 160));
   if (single.reasons[0]) parts.push(single.reasons[0].slice(0, 140));
-  return parts.join(' ');
+  if (priorRiskSignals[0]) parts.push(String(priorRiskSignals[0].memory || '').slice(0, 120));
+  if (event.asn && event.metadata?.proxy_type) parts.push(`${event.metadata.proxy_type.replace(/_/g, ' ')} ${event.asn}`);
+  if (event.beneficiary_iban) parts.push(`mule beneficiary IBAN ${event.beneficiary_iban}`);
+  if (event.metadata?.is_emulator) parts.push(`rooted Android emulator ${event.device_fingerprint}`);
+  if (parts.length === 0) parts.push(`${event.channel} ${event.event_type} fraud policy`);
+  return parts.join('. ');
+}
+
+function matchesPromotedSemantically(hit, event, single) {
+  const txt = String(hit.chunk_text || '');
+  const rerank = hit.rerank_score;
+  const dist = hit.distance;
+  const scoreStrong =
+    (rerank !== undefined ? rerank >= 0.45 : true) && (dist === undefined || dist <= 0.62);
+  if (!scoreStrong) return false;
+  if (rerank !== undefined && rerank >= 0.88) return true;
+
+  const promotedTokens = extractDomainTokens(txt);
+  const eventTokens = extractDomainTokens(
+    [event.asn, event.device_fingerprint, event.beneficiary_iban, event.support_text, single.signalSummary]
+      .filter(Boolean)
+      .join(' ')
+  );
+  let overlap = 0;
+  for (const tok of eventTokens) {
+    if (promotedTokens.has(tok)) overlap += 1;
+  }
+  return overlap >= 2;
 }
 
 function scoreToVerdict(score, hasBenignShield) {
@@ -256,6 +305,7 @@ export async function runScenarioWithMeko({
   datapacks,
   runTag,
   autoPromote = true,
+  baselineRawChars = 22000,
 }) {
   const leadConv = await meko.conversationCreate({
     datapack_id: datapacks.rawSignalsId,
@@ -290,42 +340,33 @@ export async function runScenarioWithMeko({
     const agent = channelToAgent(ev.channel);
     const pgCtx = await ledger.getAccountContext(ev.account_id, ev);
     const single = evaluateSingleChannel(ev, pgCtx);
-    const searchQuery = buildSearchQuery(ev, single);
 
-    // 1. Search raw-signals datapack for prior cross-channel risk signals (and linked ring accounts)
-    const rawSearch = await meko.contextSearch({
-      datapack_id: datapacks.rawSignalsId,
-      conversation_id: conversationId,
-      agent_id: agent,
-      query: searchQuery,
-      limit: 8,
-    });
-    mekoSearches += 1;
-    if (rawSearch?.token_savings) {
-      mekoTokensSent += rawSearch.token_savings.total_tokens ?? rawSearch.token_savings.tokens_sent ?? 0;
-      mekoTokensSaved += rawSearch.token_savings.tokens_saved ?? 0;
-    }
-
-    // 2. Search confirmed-intel datapack for uploaded Fraud Playbooks (KB) AND promoted attacker learnings!
-    const intelSearch = await meko.contextSearch({
-      datapack_id: datapacks.confirmedIntelId,
-      conversation_id: conversationId,
-      agent_id: agent,
-      query: searchQuery,
-      limit: 10,
-    });
-    mekoSearches += 1;
-    if (intelSearch?.token_savings) {
-      mekoTokensSent += intelSearch.token_savings.total_tokens ?? intelSearch.token_savings.tokens_sent ?? 0;
-      mekoTokensSaved += intelSearch.token_savings.tokens_saved ?? 0;
-    }
-
-    // Extract relevant prior signals for THIS account or linked accounts (via PostgreSQL joins)
+    // Extract relevant account scope from PostgreSQL relational joins (shared devices + shared mule IBANs)
     const linkedIds = new Set([
       ev.account_id,
       ...(pgCtx.sharedDeviceAccounts || []).map((r) => r.account_id),
       ...(pgCtx.beneficiary?.other_accounts_with_iban || []),
     ]);
+
+    const rawFilters =
+      linkedIds.size === 1
+        ? { account_id: ev.account_id }
+        : { account_id: { in: [...linkedIds] } };
+
+    // 1. Search raw-signals datapack strictly on memory source with account/ring metadata filters
+    const rawSearch = await meko.contextSearch({
+      datapack_id: datapacks.rawSignalsId,
+      conversation_id: conversationId,
+      agent_id: agent,
+      query: buildMemoryQuery(ev, single),
+      force_source: 'memory',
+      filters: rawFilters,
+      limit: 3,
+    });
+    mekoSearches += 1;
+    const rawTok = extractMekoTokenStats(rawSearch?.token_savings);
+    mekoTokensSent += rawTok.tokens_sent;
+    mekoTokensSaved += rawTok.tokens_saved;
 
     const rawMemories = (rawSearch?.results?.memory || []).filter((m) => {
       const text = String(m.memory || '');
@@ -343,6 +384,24 @@ export async function runScenarioWithMeko({
       return isOtherAccount || isOtherAgent;
     });
 
+    // 2. Query confirmed-intel (KB playbooks + promoted learnings) ONLY when local risk >= 20 or prior risk signals exist
+    let intelSearch = null;
+    let intelTok = { tokens_sent: 0, tokens_saved: 0 };
+    if (single.localScore >= 20 || priorRiskSignals.length > 0) {
+      intelSearch = await meko.contextSearch({
+        datapack_id: datapacks.confirmedIntelId,
+        conversation_id: conversationId,
+        agent_id: agent,
+        query: buildIntelQuery(ev, single, priorRiskSignals),
+        force_source: 'knowledge_base',
+        limit: 3,
+      });
+      mekoSearches += 1;
+      intelTok = extractMekoTokenStats(intelSearch?.token_savings);
+      mekoTokensSent += intelTok.tokens_sent;
+      mekoTokensSaved += intelTok.tokens_saved;
+    }
+
     // Extract KB playbooks & promoted confirmed TTP learnings from crosstrail-confirmed-intel
     const kbHits = intelSearch?.results?.knowledge_base || [];
     const promotedHits = kbHits.filter((h) => {
@@ -353,7 +412,34 @@ export async function runScenarioWithMeko({
       (h) => h.metadata_filters?.source !== 'memory' && !String(h.chunk_text || '').includes('TTP-')
     );
 
-    // Compute cross-channel corroborated score cleanly from Meko + Postgres evidence
+    const pgFactsCompact = {
+      account_home: `${pgCtx.account.home_city}, ${pgCtx.account.home_country} (${pgCtx.account.home_asn})`,
+      daily_limit_usd: pgCtx.account.daily_limit_usd,
+      device_trusted: Boolean(pgCtx.device?.trusted),
+      device_emulator: Boolean(pgCtx.device?.is_emulator || ev.metadata?.is_emulator),
+      shared_device_accounts: pgCtx.sharedDeviceAccounts.map((r) => r.account_id),
+      asn_failed_30m: pgCtx.asnVelocity.failed_logins_30m,
+      beneficiary_settled_count: pgCtx.beneficiary?.account_settled_count ?? null,
+      beneficiary_other_accounts: pgCtx.beneficiary?.other_accounts_with_iban || [],
+    };
+
+    // Real LLM agent turn adjudication on non-trivial turns (reading ONLY Meko-curated context + compact SQL facts)
+    let llmAdjudication = null;
+    if (single.localScore >= 20 || priorRiskSignals.length > 0) {
+      llmAdjudication = await llm.adjudicateTurn({
+        agent,
+        event: ev,
+        single,
+        pgFacts: pgFactsCompact,
+        priorRiskSignals,
+        benignAdvisories,
+        promotedHits,
+        playbookHits,
+        baselineRawChars,
+      });
+    }
+
+    // Compute cross-channel corroborated score cleanly from Meko + Postgres evidence + LLM adjudication
     let sharedBoost = 0;
     const boostReasons = [];
 
@@ -377,27 +463,29 @@ export async function runScenarioWithMeko({
       );
     }
 
-    // Cross-campaign promoted learning match (e.g., ATK-01 -> ATK-02, ATK-05 -> ATK-06!)
-    const strongPromoted = promotedHits.find((h) => {
-      const txt = String(h.chunk_text || '');
-      const simOk = (h.rerank_score !== undefined ? h.rerank_score >= 0.15 : true) && (h.distance === undefined || h.distance <= 0.72);
-      const semanticCue =
-        (txt.includes('ROAMING-SIM') && /sim|esim|otp|mfa|as20940/i.test(searchQuery)) ||
-        (txt.includes('COOKIE-REPLAY') && /as14061|cap lift|limit increase|vendor|supplier/i.test(searchQuery)) ||
-        (txt.includes('MULE-IBAN') && ev.beneficiary_iban && txt.includes(ev.beneficiary_iban)) ||
-        (txt.includes('EMULATOR') && /emu/i.test(ev.device_fingerprint));
-      return simOk && semanticCue;
-    });
+    // Cross-campaign promoted learning match: governed by Meko rerank/similarity + live LLM adjudication (zero hardcoded campaign regexes)
+    const semanticPromoted = promotedHits.find((h) => matchesPromotedSemantically(h, ev, single));
+    const llmConfirmedPromoted =
+      llmAdjudication?.source?.startsWith('live:') && llmAdjudication.promoted_ttp_matched && llmAdjudication.confidence >= 0.7
+        ? promotedHits.find(
+            (h) =>
+              (llmAdjudication.matched_ttp_code && String(h.chunk_text || '').includes(llmAdjudication.matched_ttp_code)) ||
+              (h.rerank_score !== undefined ? h.rerank_score >= 0.35 : (h.distance ?? 1) <= 0.62)
+          ) || semanticPromoted
+        : semanticPromoted;
 
-    if (strongPromoted && single.localScore >= 24) {
+    if (llmConfirmedPromoted && single.localScore >= 24 && !benignShield) {
       sharedBoost += 26;
       promotedMatch = {
-        document_id: strongPromoted.document_id,
-        chunk_text: strongPromoted.chunk_text,
-        distance: strongPromoted.distance ?? null,
-        rerank_score: strongPromoted.rerank_score ?? null,
+        document_id: llmConfirmedPromoted.document_id,
+        chunk_text: llmConfirmedPromoted.chunk_text,
+        distance: llmConfirmedPromoted.distance ?? null,
+        rerank_score: llmConfirmedPromoted.rerank_score ?? null,
+        adjudicated_by: llmAdjudication?.source || 'meko-rerank',
       };
-      boostReasons.push(`Promoted Meko learning matched in crosstrail-confirmed-intel (${strongPromoted.chunk_text.slice(0, 72)}...)`);
+      boostReasons.push(
+        `Promoted Meko learning matched in crosstrail-confirmed-intel (${llmConfirmedPromoted.chunk_text.slice(0, 72)}...)`
+      );
     }
 
     // Carry cumulative cross-channel signal momentum across steps on the same account
@@ -405,11 +493,16 @@ export async function runScenarioWithMeko({
     const stepRisk = Math.min(100, Math.max(single.localScore + sharedBoost, prevRiskDecay + single.localScore + Math.round(sharedBoost * 0.5)));
     cumulativeScore = benignShield ? Math.min(stepRisk, 42) : stepRisk;
 
-    // Benign home password reset check (Playbook 02 Rule 4: soft STEP_UP, never BLOCK)
-    if (scenario.scenario_id === 'BEN-04' && pgCtx.device?.trusted && ev.metadata?.same_home_asn) {
+    // Pure behavioral policy check (Playbook 02 Rule 4): home-ASN password reset on a trusted device with zero prior risk -> soft STEP_UP, never BLOCK
+    const isTrustedHomeRecovery =
+      ev.event_type === 'password_reset' &&
+      Boolean(pgCtx.device?.trusted) &&
+      Boolean(ev.metadata?.same_home_asn) &&
+      priorRiskSignals.length === 0 &&
+      !promotedMatch;
+    if (isTrustedHomeRecovery) {
       benignShield = true;
-      cumulativeScore = Math.max(cumulativeScore, single.localScore);
-      cumulativeScore = Math.min(cumulativeScore, 54);
+      cumulativeScore = Math.min(Math.max(cumulativeScore, single.localScore), 54);
     }
 
     const stepVerdict = scoreToVerdict(cumulativeScore, benignShield);
@@ -443,6 +536,7 @@ export async function runScenarioWithMeko({
       `Single-channel score: ${single.localScore}/100 (${single.signalSummary}).`,
       boostReasons.length > 0 ? `Meko corroboration (+${sharedBoost}): ${boostReasons.join(' | ')}.` : 'No prior cross-channel risk memories found.',
       playbookHits[0] ? `Playbook citation: ${playbookHits[0].chunk_text.slice(0, 120).replace(/\s+/g, ' ')}.` : '',
+      llmAdjudication ? `LLM adjudication (${llmAdjudication.source}, conf ${llmAdjudication.confidence}): ${llmAdjudication.verdict} (${llmAdjudication.rationale})` : '',
       `Cumulative score: ${cumulativeScore}/100 -> ${stepVerdict}.`,
     ]
       .filter(Boolean)
@@ -536,12 +630,13 @@ export async function runScenarioWithMeko({
       plan: turnPlan,
       seed: turnSeed,
       stored_memory_id: storedMemoryId,
+      llm_adjudication: llmAdjudication,
       meko_retrieved: retrievedCompact,
       token_savings: {
-        raw_sent: rawSearch?.token_savings?.total_tokens ?? rawSearch?.token_savings?.tokens_sent ?? 0,
-        raw_saved: rawSearch?.token_savings?.tokens_saved ?? 0,
-        intel_sent: intelSearch?.token_savings?.total_tokens ?? intelSearch?.token_savings?.tokens_sent ?? 0,
-        intel_saved: intelSearch?.token_savings?.tokens_saved ?? 0,
+        raw_sent: rawTok.tokens_sent,
+        raw_saved: rawTok.tokens_saved,
+        intel_sent: intelTok.tokens_sent,
+        intel_saved: intelTok.tokens_saved,
       },
     });
 
@@ -709,91 +804,129 @@ export async function runScenarioWithMeko({
   };
 }
 
+function parseTurnFromMekoMessage(msg) {
+  let meta = {};
+  if (typeof msg?.metadata === 'string' && msg.metadata.trim()) {
+    try {
+      meta = JSON.parse(msg.metadata);
+    } catch {
+      meta = {};
+    }
+  } else if (msg?.metadata && typeof msg.metadata === 'object') {
+    meta = msg.metadata;
+  }
+  const outputMatch = String(msg?.output || '').match(/score\s+(\d+)\/100/i);
+  const inputStepMatch = String(msg?.input || '').match(/Step\s+(\d+)/i);
+  const localScore = Number.isFinite(Number(meta.local_score))
+    ? Number(meta.local_score)
+    : outputMatch
+      ? Number(outputMatch[1])
+      : 0;
+  const step = Number.isFinite(Number(meta.step))
+    ? Number(meta.step)
+    : inputStepMatch
+      ? Number(inputStepMatch[1])
+      : 0;
+  return {
+    step,
+    channel: meta.channel || null,
+    local_score: localScore,
+    seed: msg?.seed || null,
+    output: msg?.output || '',
+  };
+}
+
 /**
  * Demonstrate real Trace & Resume from Meko conversation history on ATK-08:
- * 1) Start a fresh conversation and process Steps 1 & 2.
- * 2) Simulate an agent process crash after Step 2.
- * 3) Reconstruct state strictly from Meko `conversation_get` (zero in-memory state carried over).
- * 4) Re-attempt Step 2 with the same idempotent `seed` (proves Meko deduplicates without double-writing).
- * 5) Resume at Step 3 and complete the BLOCK verdict cleanly.
+ * 1) Run Steps 1 & 2 inside an isolated pre-crash scope that drops ALL local state after returning only the conversation ID.
+ * 2) Reconstruct prior turns and risk scores strictly from Meko `conversation_get` (zero in-memory state carried over).
+ * 3) Re-attempt Step 2 with the same idempotent `seed` (proves Meko deduplicates without double-writing).
+ * 4) Resume at Step 3 using strictly the Meko-recovered turns and complete the BLOCK verdict cleanly.
  */
 export async function runCrashAndResumeProof({ scenario, events, ledger, meko, datapacks, runTag }) {
-  const resumeSessionId = `crosstrail-resume-${runTag}-${crypto.randomBytes(3).toString('hex')}`;
-  const conv = await meko.conversationCreate({
-    datapack_id: datapacks.rawSignalsId,
-    agent_id: 'lead_investigator_agent',
-    title: `Crash-Resume Proof: ${scenario.scenario_id}`,
-    session_id: resumeSessionId,
-    metadata: { scenario_id: scenario.scenario_id, crash_resume_proof: true },
-  });
-
-  const beforeCrashTurns = [];
-  for (const ev of events.slice(0, 2)) {
-    const pgCtx = await ledger.getAccountContext(ev.account_id, ev);
-    const single = evaluateSingleChannel(ev, pgCtx);
-    const seed = `resume-${resumeSessionId}-step-${ev.scenario_step}`;
-    await meko.conversationAddMessage({
+  const preCrashHandle = await (async () => {
+    const resumeSessionId = `crosstrail-resume-${runTag}-${crypto.randomBytes(3).toString('hex')}`;
+    const conv = await meko.conversationCreate({
       datapack_id: datapacks.rawSignalsId,
-      conversation_id: conv.id,
       agent_id: 'lead_investigator_agent',
-      input: `Step ${ev.scenario_step} [${ev.channel}/${ev.event_type}] on ${ev.account_id}`,
-      output: `${channelToAgent(ev.channel)} -> score ${single.localScore}/100`,
-      reasoning: single.signalSummary,
-      plan: 'Persist signal and wait for next channel event',
-      seed,
-      metadata: { step: ev.scenario_step, local_score: single.localScore, channel: ev.channel },
+      title: `Crash-Resume Proof: ${scenario.scenario_id}`,
+      session_id: resumeSessionId,
+      metadata: { scenario_id: scenario.scenario_id, crash_resume_proof: true },
     });
-    beforeCrashTurns.push({ step: ev.scenario_step, seed, localScore: single.localScore, summary: single.signalSummary });
-  }
 
-  // Simulated crash: drop local variables and reload state strictly from Meko `conversation_get`
+    for (const ev of events.slice(0, 2)) {
+      const pgCtx = await ledger.getAccountContext(ev.account_id, ev);
+      const single = evaluateSingleChannel(ev, pgCtx);
+      const seed = `resume-${resumeSessionId}-step-${ev.scenario_step}`;
+      await meko.conversationAddMessage({
+        datapack_id: datapacks.rawSignalsId,
+        conversation_id: conv.id,
+        agent_id: 'lead_investigator_agent',
+        input: `Step ${ev.scenario_step} [${ev.channel}/${ev.event_type}] on ${ev.account_id}`,
+        output: `${channelToAgent(ev.channel)} -> score ${single.localScore}/100`,
+        reasoning: single.signalSummary,
+        plan: 'Persist signal and wait for next channel event',
+        seed,
+        metadata: { step: ev.scenario_step, local_score: single.localScore, channel: ev.channel },
+      });
+    }
+    // Simulated worker crash: return ONLY identifiers; all turn state is discarded from memory
+    return {
+      conversationId: conv.id,
+      resumeSessionId,
+      step2Seed: `resume-${resumeSessionId}-step-${events[1].scenario_step}`,
+    };
+  })();
+
+  // Cold worker recovery: reload state strictly from Meko `conversation_get`
   const recovered = await meko.conversationGet({
     datapack_id: datapacks.rawSignalsId,
-    conversation_id: conv.id,
+    conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     include_messages: true,
   });
 
-  const recoveredCountBeforeReplay = recovered?.message_count ?? (recovered?.messages?.length || 0);
+  const recoveredMessages = Array.isArray(recovered?.messages) ? recovered.messages : [];
+  const recoveredTurns = recoveredMessages.map(parseTurnFromMekoMessage);
+  const recoveredCountBeforeReplay = recovered?.message_count ?? recoveredTurns.length;
 
   // Replay Step 2 with identical seed to verify idempotency
   const dupStep = events[1];
-  const dupSeed = `resume-${resumeSessionId}-step-${dupStep.scenario_step}`;
   await meko.conversationAddMessage({
     datapack_id: datapacks.rawSignalsId,
-    conversation_id: conv.id,
+    conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     input: `Step ${dupStep.scenario_step} [${dupStep.channel}/${dupStep.event_type}] on ${dupStep.account_id}`,
     output: `Replayed step 2 idempotency check`,
     reasoning: 'Idempotent replay after simulated worker crash',
     plan: 'Deduplicate via seed',
-    seed: dupSeed,
+    seed: preCrashHandle.step2Seed,
     metadata: { step: dupStep.scenario_step, replayed: true },
   });
 
   const afterDupCheck = await meko.conversationGet({
     datapack_id: datapacks.rawSignalsId,
-    conversation_id: conv.id,
+    conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     include_messages: true,
   });
   const countAfterIdempotentReplay = afterDupCheck?.message_count ?? (afterDupCheck?.messages?.length || 0);
 
-  // Resume cleanly at Step 3 using recovered context + Meko search
+  // Resume cleanly at Step 3 using ONLY scores parsed from Meko `conversation_get`
   const step3 = events[2];
   const pgCtx3 = await ledger.getAccountContext(step3.account_id, step3);
   const single3 = evaluateSingleChannel(step3, pgCtx3);
-  const priorScoreSum = beforeCrashTurns.reduce((s, t) => s + t.localScore, 0);
-  const resumedRisk = Math.min(100, Math.round(priorScoreSum * 0.7) + single3.localScore);
+  const recoveredScoreSum = recoveredTurns.reduce((sum, t) => sum + t.local_score, 0);
+  const resumedRisk = Math.min(100, Math.round(recoveredScoreSum * 0.7) + single3.localScore);
 
-  const step3Seed = `resume-${resumeSessionId}-step-${step3.scenario_step}`;
+  const step3Seed = `resume-${preCrashHandle.resumeSessionId}-step-${step3.scenario_step}`;
   await meko.conversationAddMessage({
     datapack_id: datapacks.rawSignalsId,
-    conversation_id: conv.id,
+    conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     input: `Resumed Step ${step3.scenario_step} [${step3.channel}/${step3.event_type}] on ${step3.account_id}`,
     output: `lead_investigator_agent -> BLOCK (risk ${resumedRisk}/100)`,
-    reasoning: `Recovered ${recoveredCountBeforeReplay} prior turns from Meko conversation ${conv.id}, verified seed deduplication, combined Step 3 urgency waiver -> BLOCK before Step 4 wire ($${scenario.amount_at_risk_usd}).`,
+    reasoning: `Recovered ${recoveredTurns.length} prior turns (scores ${recoveredTurns.map((t) => t.local_score).join('+')}=${recoveredScoreSum}) directly from Meko conversation ${preCrashHandle.conversationId}, verified seed deduplication, combined Step 3 urgency waiver -> BLOCK before Step 4 wire ($${scenario.amount_at_risk_usd}).`,
     plan: 'Freeze account prior to wire initiation',
     seed: step3Seed,
     metadata: { step: step3.scenario_step, resumed: true, verdict: 'BLOCK', risk_score: resumedRisk },
@@ -801,26 +934,33 @@ export async function runCrashAndResumeProof({ scenario, events, ledger, meko, d
 
   const finalConv = await meko.conversationGet({
     datapack_id: datapacks.rawSignalsId,
-    conversation_id: conv.id,
+    conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     include_messages: true,
   });
 
+  const finalTurnCount = finalConv?.message_count ?? (finalConv?.messages?.length || 0);
+
   return {
     scenario_id: scenario.scenario_id,
-    conversation_id: conv.id,
-    session_id: resumeSessionId,
+    conversation_id: preCrashHandle.conversationId,
+    session_id: preCrashHandle.resumeSessionId,
     crash_after_step: 2,
     turns_before_crash: recoveredCountBeforeReplay,
     turns_after_idempotent_replay: countAfterIdempotentReplay,
     duplicate_turns_created: countAfterIdempotentReplay - recoveredCountBeforeReplay,
-    final_turn_count: finalConv?.message_count ?? (finalConv?.messages?.length || 0),
+    final_turn_count: finalTurnCount,
+    recovered_turns_from_meko: recoveredTurns,
+    recovered_score_sum: recoveredScoreSum,
+    reconstructed_strictly_from_meko: recoveredTurns.length === 2 && recoveredTurns.every((t) => t.local_score > 0),
     resumed_verdict: 'BLOCK',
     resumed_risk_score: resumedRisk,
     steps_before_payout: scenario.payout_step - step3.scenario_step,
     verified:
       recoveredCountBeforeReplay === 2 &&
+      recoveredTurns.length === 2 &&
+      recoveredTurns.every((t) => t.local_score > 0) &&
       countAfterIdempotentReplay === 2 &&
-      (finalConv?.message_count ?? finalConv?.messages?.length) === 3,
+      finalTurnCount === 3,
   };
 }

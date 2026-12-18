@@ -64,23 +64,51 @@ assertCheck(
 
 assertCheck(
   'real_meko_token_savings_measured',
-  report.ab_comparison.token_efficiency.meko_searches >= 40 &&
-    report.ab_comparison.token_efficiency.saved_pct >= 70,
+  report.ab_comparison.token_efficiency.meko_searches >= 25 &&
+    report.ab_comparison.token_efficiency.saved_pct >= 88,
   `saved_pct=${report.ab_comparison.token_efficiency.saved_pct}%, sent=${report.ab_comparison.token_efficiency.tokens_sent}, saved=${report.ab_comparison.token_efficiency.tokens_saved}`
 );
 
 assertCheck(
+  'real_llm_adjudication_and_token_savings',
+  report.ab_comparison.llm_efficiency.adjudication_calls >= 15 &&
+    report.ab_comparison.llm_efficiency.llm_saved_pct >= 85,
+  `calls=${report.ab_comparison.llm_efficiency.adjudication_calls} (live=${report.ab_comparison.llm_efficiency.live_adjudication_calls}), saved=${report.ab_comparison.llm_efficiency.llm_saved_pct}% (${report.ab_comparison.llm_efficiency.llm_tokens_saved} tokens)`
+);
+
+assertCheck(
+  'datapack_governance_descriptions_and_opt_out',
+  (report.datapacks.raw_signals.describe.description || '').length > 20 &&
+    (report.datapacks.confirmed_intel.describe.description || '').length > 20 &&
+    report.datapacks.confirmed_intel.describe.conversation_search_opt_out === true,
+  'both datapacks documented and confirmed-intel conversation_search_opt_out=true'
+);
+
+assertCheck(
   'crash_and_resume_verified_zero_duplicates',
-  report.crash_resume_proof.verified === true && report.crash_resume_proof.duplicate_turns_created === 0,
-  `conv=${report.crash_resume_proof.conversation_id}, dup=${report.crash_resume_proof.duplicate_turns_created}`
+  report.crash_resume_proof.verified === true &&
+    report.crash_resume_proof.duplicate_turns_created === 0 &&
+    report.crash_resume_proof.reconstructed_strictly_from_meko === true,
+  `conv=${report.crash_resume_proof.conversation_id}, dup=${report.crash_resume_proof.duplicate_turns_created}, recovered=${report.crash_resume_proof.recovered_turns_from_meko?.length}`
+);
+
+const agentsCode = readFileSync(path.join(ROOT, 'src', 'agents.js'), 'utf8');
+const llmCode = readFileSync(path.join(ROOT, 'src', 'llm.js'), 'utf8');
+assertCheck(
+  'zero_hardcoded_shortcuts_or_local_paths',
+  !/scenario_id\s*===\s*['"](ATK|BEN)-/.test(agentsCode) && !llmCode.includes('/home/openbot'),
+  'no hardcoded scenario branches in agents.js and no local vault paths in llm.js'
 );
 
 assertCheck(
   'static_showcase_built',
   existsSync(path.join(ROOT, 'docs', 'index.html')) &&
     existsSync(path.join(ROOT, 'docs', 'styles.css')) &&
-    existsSync(path.join(ROOT, 'docs', 'app.js')),
-  'docs/index.html, styles.css, app.js present'
+    existsSync(path.join(ROOT, 'docs', 'app.js')) &&
+    existsSync(path.join(ROOT, 'docs', 'screenshots', 'meko-native-dashboard.png')) &&
+    existsSync(path.join(ROOT, 'docs', 'CrossTrail-demo.mp4')) &&
+    existsSync(path.join(ROOT, 'docs', 'CrossTrail-demo.srt')),
+  'docs/index.html, styles.css, app.js, native Meko dashboard PNG, demo MP4, and SRT present'
 );
 
 assertCheck(

@@ -278,6 +278,9 @@
         const memTag = t.stored_memory_id ? `memory_id=${t.stored_memory_id.slice(0, 12)}` : 'no noise written to Meko';
         const tokSent = (t.token_savings?.raw_sent || 0) + (t.token_savings?.intel_sent || 0);
         const tokSaved = (t.token_savings?.raw_saved || 0) + (t.token_savings?.intel_saved || 0);
+        const llmTag = t.llm_adjudication
+          ? `LLM (${t.llm_adjudication.source.replace('live:', '')}): ${t.llm_adjudication.verdict} (${t.llm_adjudication.prompt_tokens.toLocaleString('en-US')} vs ${t.llm_adjudication.baseline_raw_tokens.toLocaleString('en-US')} raw tokens)`
+          : 'Routine event: 0 LLM tokens spent';
         return `<li class="turn-row">
           <div class="turn-row-head">
             <span class="turn-title">Step ${t.step}: ${esc(t.agent)} (${esc(t.channel)} / ${esc(t.event_type)})</span>
@@ -292,6 +295,7 @@
             <span>seed=${esc(t.seed)}</span>
             <span>${esc(memTag)}</span>
             <span>Meko tokens sent: ${tokSent.toLocaleString('en-US')} (saved ${tokSaved.toLocaleString('en-US')})</span>
+            <span>${esc(llmTag)}</span>
           </div>
         </li>`;
       })
@@ -370,12 +374,15 @@
   function renderCrashResumePanel() {
     const p = appState.report.crash_resume_proof;
     if (!p) return;
+    const recSummary = (p.recovered_turns_from_meko || [])
+      .map((t) => `Step ${t.step} (${t.local_score}/100)`)
+      .join(' + ');
     $('resume-metrics').innerHTML = [
       ['Scenario', p.scenario_id],
       ['Meko Conversation ID', p.conversation_id],
       ['Turns Before Crash', String(p.turns_before_crash)],
+      ['Recovered Strictly From Meko', recSummary ? `${recSummary} = ${p.recovered_score_sum}` : 'Verified'],
       ['After Idempotent Replay', `${p.turns_after_idempotent_replay} (${p.duplicate_turns_created} duplicates)`],
-      ['Final Resumed Turns', String(p.final_turn_count)],
       ['Resumed Verdict', `${p.resumed_verdict} (risk ${p.resumed_risk_score}/100, -${p.steps_before_payout} step early)`],
     ]
       .map(([k, v]) => `<div class="kv-cell"><span class="kv-label">${esc(k)}</span><span class="kv-value">${esc(v)}</span></div>`)
@@ -383,10 +390,10 @@
 
     $('resume-steps-list').innerHTML = [
       `Created Meko conversation <code>${esc(p.conversation_id)}</code> and persisted Steps 1 and 2 with deterministic idempotent seeds.`,
-      `Simulated worker termination after Step 2 (dropped all in-memory agent state).`,
-      `Recovered exact prior trace via Meko <code>conversation_get</code> (${p.turns_before_crash} turns restored).`,
+      `Simulated worker termination after Step 2 (isolated pre-crash scope dropped all local state).`,
+      `Recovered prior scores strictly from Meko <code>conversation_get</code> (${p.turns_before_crash} turns restored: ${esc(recSummary || 'verified')}).`,
       `Re-submitted Step 2 with the exact same <code>seed</code>: Meko deduplicated cleanly (${p.duplicate_turns_created} duplicate turns created).`,
-      `Resumed execution at Step 3 using recovered Meko state and issued <strong>${esc(p.resumed_verdict)}</strong> (${p.resumed_risk_score}/100) 1 step before the $19,600 wire cleared.`,
+      `Resumed execution at Step 3 using only the Meko-recovered turns and issued <strong>${esc(p.resumed_verdict)}</strong> (${p.resumed_risk_score}/100) 1 step before the $19,600 wire cleared.`,
     ]
       .map((line) => `<li>${line}</li>`)
       .join('');
@@ -419,6 +426,7 @@
     const iso = r.ab_comparison.isolated;
     const mk = r.ab_comparison.meko_shared;
     const tok = r.ab_comparison.token_efficiency;
+    const llmEff = r.ab_comparison.llm_efficiency || null;
 
     $('benchmark-subtitle').textContent = `${r.dataset_summary.total_events.toLocaleString('en-US')} synthetic events in ${r.postgres.version.split(' on ')[0]} · Only ${r.dataset_summary.risk_signals_stored_in_meko} risk signals stored in Meko (${r.dataset_summary.noise_filtered_pct}% benign noise filtered out) · ${r.meko_mcp_calls_summary.total_calls} live MCP calls (${r.meko_mcp_calls_summary.failed_calls} failed).`;
 
@@ -454,6 +462,14 @@
         `-${tok.saved_pct}% tokens (${tok.tokens_saved.toLocaleString('en-US')} saved)`,
       ],
     ];
+    if (llmEff) {
+      summaryRows.push([
+        `LLM adjudication tokens (${llmEff.live_adjudication_calls}/${llmEff.adjudication_calls} live)`,
+        `${llmEff.baseline_raw_prompt_tokens.toLocaleString('en-US')} raw prompt ($${llmEff.estimated_cost_usd_without_meko.toFixed(4)})`,
+        `${llmEff.meko_prompt_tokens.toLocaleString('en-US')} Meko prompt ($${llmEff.estimated_cost_usd_with_meko.toFixed(4)})`,
+        `-${llmEff.llm_saved_pct}% LLM tokens (${llmEff.llm_tokens_saved.toLocaleString('en-US')} saved)`,
+      ]);
+    }
 
     $('ab-summary-tbody').innerHTML = summaryRows
       .map(
@@ -463,22 +479,34 @@
       .join('');
 
     const sentPct = tok.baseline_tokens_if_raw > 0 ? Math.max(4, Math.round((tok.tokens_sent / tok.baseline_tokens_if_raw) * 100)) : 0;
+    const llmSentPct =
+      llmEff && llmEff.baseline_raw_prompt_tokens > 0
+        ? Math.max(4, Math.round((llmEff.meko_prompt_tokens / llmEff.baseline_raw_prompt_tokens) * 100))
+        : 0;
     $('token-efficiency-bars').innerHTML = `
       <div class="bar-row">
-        <div class="bar-row-head"><span>Raw Context Stuffing Baseline</span><span>${tok.baseline_tokens_if_raw.toLocaleString('en-US')} tokens (100%)</span></div>
+        <div class="bar-row-head"><span>Raw Context Stuffing Baseline (Meko)</span><span>${tok.baseline_tokens_if_raw.toLocaleString('en-US')} tokens (100%)</span></div>
         <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
       </div>
       <div class="bar-row">
         <div class="bar-row-head"><span>Meko Context Engine Sent</span><span>${tok.tokens_sent.toLocaleString('en-US')} tokens (${sentPct}%)</span></div>
         <div class="bar-track"><div class="bar-fill bar-fill-accent" style="width:${sentPct}%"></div></div>
       </div>
+      ${
+        llmEff
+          ? `<div class="bar-row">
+        <div class="bar-row-head"><span>Live LLM Adjudication Prompts (With Meko vs Raw)</span><span>${llmEff.meko_prompt_tokens.toLocaleString('en-US')} vs ${llmEff.baseline_raw_prompt_tokens.toLocaleString('en-US')} (${llmSentPct}%)</span></div>
+        <div class="bar-track"><div class="bar-fill bar-fill-accent" style="width:${llmSentPct}%"></div></div>
+      </div>`
+          : ''
+      }
     `;
 
     $('token-efficiency-stats').innerHTML = [
-      ['Combined Reduction', `${tok.saved_pct}%`],
+      ['Meko Reduction', `${tok.saved_pct}%`],
       ['Raw Signals Datapack', `${tok.raw_datapack_saved_pct ?? 0}% saved`],
       ['Confirmed Intel Datapack', `${tok.intel_datapack_saved_pct ?? 0}% saved`],
-      ['Total Meko Searches', String(tok.meko_searches)],
+      ['LLM Prompt Reduction', llmEff ? `${llmEff.llm_saved_pct}% (${llmEff.live_adjudication_calls}/${llmEff.adjudication_calls} live)` : `${tok.meko_searches} searches`],
     ]
       .map(([k, v]) => `<div class="kv-cell"><span class="kv-label">${esc(k)}</span><span class="kv-value">${esc(v)}</span></div>`)
       .join('');
@@ -531,7 +559,8 @@
       ['Datapack ID', (r.datapacks.rawSignalsId || '').slice(0, 18) + '...'],
       ['Risk Memories', String(rawD.memory_count ?? 0)],
       ['Conversations', String(rawD.conversation_count ?? 0)],
-      ['Context Searches', String(rawM.searches ?? 0)],
+      ['Filtered Searches', `${rawM.searches ?? 0} (memory + account)`],
+      ['Noise Filtered Out', `${r.dataset_summary.noise_filtered_pct}%`],
       ['Tokens Saved', `${rawM.context_efficiency?.saved_pct ?? 0}%`],
     ]
       .map(([k, v]) => `<div class="kv-cell"><span class="kv-label">${esc(k)}</span><span class="kv-value">${esc(v)}</span></div>`)
@@ -539,9 +568,10 @@
 
     $('dp-intel-stats').innerHTML = [
       ['Datapack ID', (r.datapacks.confirmedIntelId || '').slice(0, 18) + '...'],
-      ['Playbooks Uploaded', String((r.datapacks.uploadedPlaybooks || []).length)],
-      ['KB Chunks (incl. Promoted)', String(intD.knowledge_chunk_count ?? 0)],
-      ['Shared Knowledge Count', String(intD.shared_knowledge_count ?? 0)],
+      ['Playbooks Uploaded', `${(r.datapacks.uploadedPlaybooks || []).length} docs (${intD.knowledge_chunk_count ?? 0} chunks)`],
+      ['Shared Knowledge', `${intD.shared_knowledge_count ?? 0} promoted`],
+      ['Audit Artifacts', `${(r.cases || []).length} (SHA-256)`],
+      ['Search Isolation', intD.conversation_search_opt_out ? 'KB-only (conv opt-out)' : 'Default'],
       ['Tokens Saved', `${intM.context_efficiency?.saved_pct ?? 0}%`],
     ]
       .map(([k, v]) => `<div class="kv-cell"><span class="kv-label">${esc(k)}</span><span class="kv-value">${esc(v)}</span></div>`)
@@ -689,7 +719,7 @@
         <div class="kv-cell"><span class="kv-label">Single-Channel Score</span><span class="kv-value">${res.single_channel_score}/100</span></div>
         <div class="kv-cell"><span class="kv-label">Meko Shared Boost</span><span class="kv-value">+${res.meko_boost}</span></div>
         <div class="kv-cell"><span class="kv-label">Tokens Saved (Meko)</span><span class="kv-value">${(res.token_savings?.tokens_saved || 0).toLocaleString('en-US')}</span></div>
-        <div class="kv-cell"><span class="kv-label">Meko Memory ID</span><span class="kv-value">${esc(res.saved_memory_id ? res.saved_memory_id.slice(0, 14) : 'none (benign)')}</span></div>
+        <div class="kv-cell"><span class="kv-label">Meko Memory ID</span><span class="kv-value">${esc(res.saved_memory_id ? res.saved_memory_id.slice(0, 18) : 'none (benign)')}</span></div>
       </div>
       <h3 class="col-heading">Meko Confirmed Intel &amp; Raw Signals Matched</h3>
       <div class="retrieval-stack" style="margin-bottom:14px;">
@@ -741,7 +771,7 @@
           : isEsim
             ? 'Roaming eSIM MFA downgrade matched promoted ATK-01 signature in crosstrail-confirmed-intel.'
             : `Evaluated ${payload.channel} probe on ${payload.account_id} (ASN ${payload.asn}).`,
-      saved_memory_id: verdict === 'ALLOW' ? null : 'static-snapshot-preview',
+      saved_memory_id: verdict === 'ALLOW' ? null : 'snapshot-preview',
       token_savings: { tokens_sent: 1400, tokens_saved: 8600 },
       meko_intel_matches: promoted.map((p) => ({ source: 'promoted_learning', score: 0.91, excerpt: p.pattern })),
       meko_raw_matches: [],
@@ -873,7 +903,7 @@
           memory_id: 'static-preview-only',
           pattern: text,
         });
-        fb.textContent = 'Added in static preview. Run `npm start` with Meko to persist via memory_promote.';
+        fb.textContent = 'Added in static preview. Run npm start with Meko to persist via memory_promote.';
         $('promote-input').value = '';
         renderInfraView();
         return;
@@ -948,7 +978,7 @@
         support_text: $('sim-support').value.trim() || null,
       };
       if (isStaticMode) {
-        status.textContent = 'Evaluated against recorded snapshot (run `npm start` for live Meko MCP writes).';
+        status.textContent = 'Evaluated against recorded snapshot (run npm start for live Meko MCP writes).';
         renderSimulationOutput(runStaticSimulation(payload));
         return;
       }
@@ -1004,7 +1034,7 @@
       $('workbench-root').hidden = false;
     } catch (err) {
       $('loading-state').hidden = true;
-      $('error-message').textContent = `${err.message}. Ensure the CrossTrail server is running with \`npm start\`.`;
+      $('error-message').textContent = `${err.message}. Ensure the CrossTrail server is running with npm start.`;
       $('error-state').hidden = false;
     }
   }

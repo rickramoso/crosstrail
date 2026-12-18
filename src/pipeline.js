@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readdirSync } from 'node:fs';
-import { MekoClient } from './meko-client.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { MekoClient, extractMekoTokenStats } from './meko-client.js';
 import { PostgresLedger } from './pg-ledger.js';
 import { generateSyntheticDataset } from './dataset.js';
 import { ReasoningLLM } from './llm.js';
@@ -67,6 +67,22 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
 
   const rawSignalsId = rawDp.datapack_id;
   const confirmedIntelId = intelDp.datapack_id;
+
+  // Populate clear governance descriptions and disable audit-conversation noise in confirmed-intel search
+  await Promise.all([
+    meko.datapackUpdate({
+      datapack_id: rawSignalsId,
+      description:
+        'Ephemeral cross-channel risk signals (score >= 20), travel advisories, and idempotent investigation turns across 4 channel agents.',
+      conversation_search_opt_out: false,
+    }),
+    meko.datapackUpdate({
+      datapack_id: confirmedIntelId,
+      description:
+        'Governed fraud policy playbooks (4 Markdown docs), promoted cross-account attacker TTP learnings, and SHA-256 immutable audit dossiers.',
+      conversation_search_opt_out: true,
+    }),
+  ]);
 
   // Create bootstrap conversation and upload all 4 fraud playbooks into crosstrail-confirmed-intel
   const kbConv = await meko.conversationCreate({
@@ -165,9 +181,21 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
 
   const datapacks = await provisionMekoWorkspace(meko, { prefix, resetExisting: true });
 
+  const playbookFiles = readdirSync(PLAYBOOKS_DIR)
+    .filter((f) => f.endsWith('.md'))
+    .sort();
+
+  const playbookCorpusChars = playbookFiles.reduce(
+    (sum, file) => sum + readFileSync(path.join(PLAYBOOKS_DIR, file), 'utf8').length,
+    0
+  );
+
   // Group events by scenario_id in chronological order
   const scenarioEventsMap = new Map();
+  const accountBaselineChars = new Map();
   for (const ev of dataset.events) {
+    const prev = accountBaselineChars.get(ev.account_id) || 0;
+    accountBaselineChars.set(ev.account_id, prev + JSON.stringify(ev).length);
     if (!ev.scenario_id) continue;
     if (!scenarioEventsMap.has(ev.scenario_id)) scenarioEventsMap.set(ev.scenario_id, []);
     scenarioEventsMap.get(ev.scenario_id).push(ev);
@@ -185,6 +213,9 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
     const iso = await runScenarioIsolated({ scenario, events: evs, ledger });
     isolatedResults.push(iso);
 
+    const rawCharsForAccount =
+      playbookCorpusChars + (accountBaselineChars.get(scenario.account_id) || 12000) + 4500;
+
     const mk = await runScenarioWithMeko({
       scenario,
       events: evs,
@@ -194,6 +225,7 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
       datapacks,
       runTag,
       autoPromote: true,
+      baselineRawChars: rawCharsForAccount,
     });
     mekoResults.push(mk);
   }
@@ -319,7 +351,10 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
         saved_pct: combinedSavedPct,
         raw_datapack_saved_pct: rawMetrics?.context_efficiency?.saved_pct ?? null,
         intel_datapack_saved_pct: intelMetrics?.context_efficiency?.saved_pct ?? null,
+        raw_context_relevance_pct: rawMetrics?.context_relevance?.relevant_pct ?? null,
+        intel_context_relevance_pct: intelMetrics?.context_relevance?.relevant_pct ?? null,
       },
+      llm_efficiency: llm.getEfficiencySummary(),
     },
     promoted_learnings: promotedLearnings,
     crash_resume_proof: crashResumeProof,
@@ -397,7 +432,14 @@ export async function simulateLiveEvent({ ledger, meko, datapacks, input }) {
     session_id: `sim-${Date.now()}`,
   });
 
-  const query = `${accountId} ${channel} ${eventType} ASN ${asn} ${deviceFingerprint} ${beneficiaryIban || ''} ${supportText || ''} ${single.signalSummary}`;
+  const linkedIds = new Set([
+    accountId,
+    ...(pgCtx.sharedDeviceAccounts || []).map((r) => r.account_id),
+    ...(pgCtx.beneficiary?.other_accounts_with_iban || []),
+  ]);
+  const rawFilters =
+    linkedIds.size === 1 ? { account_id: accountId } : { account_id: { in: [...linkedIds] } };
+  const query = `${single.signalSummary}. ${supportText || ''} ${beneficiaryIban ? `IBAN ${beneficiaryIban}` : ''} ASN ${asn}`.trim();
 
   const [rawSearch, intelSearch] = await Promise.all([
     meko.contextSearch({
@@ -405,16 +447,21 @@ export async function simulateLiveEvent({ ledger, meko, datapacks, input }) {
       conversation_id: conv.id,
       agent_id: agent,
       query,
-      limit: 5,
+      force_source: 'memory',
+      filters: rawFilters,
+      limit: 3,
     }),
     meko.contextSearch({
       datapack_id: datapacks.confirmedIntelId,
       conversation_id: conv.id,
       agent_id: agent,
       query,
-      limit: 5,
+      force_source: 'knowledge_base',
+      limit: 3,
     }),
   ]);
+  const rawTok = extractMekoTokenStats(rawSearch?.token_savings);
+  const intelTok = extractMekoTokenStats(intelSearch?.token_savings);
 
   const rawMatches = (rawSearch?.results?.memory || []).filter((m) => (m.score || 0) >= 0.35);
   const intelMatches = intelSearch?.results?.knowledge_base || [];
@@ -484,12 +531,8 @@ export async function simulateLiveEvent({ ledger, meko, datapacks, input }) {
       excerpt: String(h.chunk_text || '').slice(0, 220),
     })),
     token_savings: {
-      tokens_sent:
-        (rawSearch?.token_savings?.total_tokens ?? rawSearch?.token_savings?.tokens_sent ?? 0) +
-        (intelSearch?.token_savings?.total_tokens ?? intelSearch?.token_savings?.tokens_sent ?? 0),
-      tokens_saved:
-        (rawSearch?.token_savings?.tokens_saved ?? 0) +
-        (intelSearch?.token_savings?.tokens_saved ?? 0),
+      tokens_sent: rawTok.tokens_sent + intelTok.tokens_sent,
+      tokens_saved: rawTok.tokens_saved + intelTok.tokens_saved,
     },
   };
 }

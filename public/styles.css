@@ -898,6 +898,11 @@ button:disabled, select:disabled, input:disabled {
   gap: 10px;
 }
 
+#token-efficiency-stats,
+#sim-result-body .kv-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .kv-cell {
   background: var(--bg);
   border: 1px solid var(--border);

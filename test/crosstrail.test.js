@@ -89,13 +89,28 @@ test('recorded benchmark report passes all ContextCon Theme 03 and Meko governan
   assert.ok(atk02.matched_promoted_learning, 'ATK-02 must recall promoted ATK-01 learning');
   assert.ok(atk06.matched_promoted_learning, 'ATK-06 must recall promoted ATK-05 learning');
 
-  // Real Meko token savings measured by datapack_metrics
-  assert.ok(report.ab_comparison.token_efficiency.meko_searches >= 30);
-  assert.ok(report.ab_comparison.token_efficiency.saved_pct > 50);
+  // Real Meko token savings measured by datapack_metrics + real LLM token savings
+  assert.ok(report.ab_comparison.token_efficiency.meko_searches >= 20);
+  assert.ok(report.ab_comparison.token_efficiency.saved_pct >= 85);
+  assert.ok(report.ab_comparison.llm_efficiency.adjudication_calls >= 15);
+  assert.ok(report.ab_comparison.llm_efficiency.llm_saved_pct >= 85);
 
-  // Crash & resume verified with zero duplicate turns
+  // Datapack descriptions and confirmed-intel search governance
+  assert.ok((report.datapacks.raw_signals.describe.description || '').length > 20);
+  assert.ok((report.datapacks.confirmed_intel.describe.description || '').length > 20);
+  assert.equal(report.datapacks.confirmed_intel.describe.conversation_search_opt_out, true);
+
+  // Crash & resume verified with zero duplicate turns AND strict reconstruction from Meko
   assert.equal(report.crash_resume_proof.verified, true);
   assert.equal(report.crash_resume_proof.duplicate_turns_created, 0);
+  assert.equal(report.crash_resume_proof.reconstructed_strictly_from_meko, true);
+  assert.equal(report.crash_resume_proof.recovered_turns_from_meko.length, 2);
+
+  // Code hygiene: zero hardcoded scenario IDs in agent decision logic and zero machine-local paths in src/
+  const agentsSrc = readFileSync(path.join(ROOT, 'src', 'agents.js'), 'utf8');
+  assert.ok(!/scenario_id\s*===\s*['"](ATK|BEN)-/.test(agentsSrc), 'src/agents.js must not branch on hardcoded scenario IDs');
+  const llmSrc = readFileSync(path.join(ROOT, 'src', 'llm.js'), 'utf8');
+  assert.ok(!llmSrc.includes('/home/openbot'), 'src/llm.js must not embed local server paths');
 
   // Zero leaked secrets in report JSON
   const rawJson = readFileSync(reportPath, 'utf8');

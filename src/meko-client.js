@@ -40,6 +40,22 @@ export function resolveMekoConfig() {
   }
 }
 
+export function extractMekoTokenStats(tokenSavings) {
+  if (!tokenSavings || typeof tokenSavings !== 'object') {
+    return { tokens_sent: 0, tokens_saved: 0 };
+  }
+  const perSourceSent =
+    (tokenSavings.memory?.tokens_sent || 0) +
+    (tokenSavings.knowledge_base?.tokens_sent || 0) +
+    (tokenSavings.conversation?.tokens_sent || 0);
+  const tokens_saved = tokenSavings.tokens_saved || 0;
+  const tokens_sent =
+    perSourceSent > 0
+      ? perSourceSent
+      : tokenSavings.tokens_sent ?? Math.max(0, (tokenSavings.total_tokens || 0) - tokens_saved);
+  return { tokens_sent, tokens_saved };
+}
+
 export class MekoClient {
   constructor(config = resolveMekoConfig()) {
     this.config = config;
@@ -187,6 +203,18 @@ export class MekoClient {
     if (folder_id) args.folder_id = folder_id;
     const res = await this.callTool('datapack_create', this._withControlConv(args));
     if (res?.error) throw new Error(`datapack_create(${name}) failed: ${res.error} (${res.detail || ''})`);
+    return res;
+  }
+
+  async datapackUpdate({ datapack_id, name, description, conversation_search_opt_out }) {
+    const args = { datapack_id };
+    if (name !== undefined && name !== null) args.name = name;
+    if (description !== undefined && description !== null) args.description = description;
+    if (conversation_search_opt_out !== undefined && conversation_search_opt_out !== null) {
+      args.conversation_search_opt_out = conversation_search_opt_out;
+    }
+    const res = await this.callTool('datapack_update', this._withControlConv(args));
+    if (res?.error) throw new Error(`datapack_update(${datapack_id}) failed: ${res.error} (${res.detail || ''})`);
     return res;
   }
 

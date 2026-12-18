@@ -7,7 +7,8 @@ CrossTrail is a multi-agent account-takeover defense workbench built for Yugabyt
 Five specialized channel agents share cross-channel risk signals through Yugabyte Meko over Streamable HTTP MCP (`/mcp`), query a relational PostgreSQL 16 ledger, and run live structured LLM adjudication (`gemini-3.1-flash-lite-preview`) on Meko-filtered context to stop multi-stage account takeovers before outbound transfers settle. Every decision produces a plain-English two-minute explanation, an immutable SHA-256 content-hashed audit dossier stored in Meko, and verified crash-and-resume recovery.
 
 - **Live interactive workbench (zero setup):** [rickramoso.github.io/crosstrail](https://rickramoso.github.io/crosstrail/)
-- **Narrated walkthrough video (<3 min, 1080p + English SRT):** [CrossTrail-demo.mp4](https://rickramoso.github.io/crosstrail/CrossTrail-demo.mp4) · [CrossTrail-demo.srt](https://rickramoso.github.io/crosstrail/CrossTrail-demo.srt)
+- **Narrated walkthrough video (3m 04s, 1080p + English captions):** [YouTube (youtu.be/U9GwgZUBwRg)](https://youtu.be/U9GwgZUBwRg) · [Direct MP4](https://rickramoso.github.io/crosstrail/CrossTrail-demo.mp4) · [English SRT](https://rickramoso.github.io/crosstrail/CrossTrail-demo.srt)
+- **Pitch deck (9 slides, PDF):** [docs/CrossTrail-ContextCon-Deck.pdf](docs/CrossTrail-ContextCon-Deck.pdf)
 - **ContextCon track:** Theme 03, Agentic Fraud Detection (also demonstrates Theme 07 two-minute auditability and Theme 08 measured token efficiency)
 
 ![CrossTrail Case Walkthrough showing ATK-02 fraud-ring recall and the 4-Channel Signal Relay Strip](docs/screenshots/case-walkthrough-light.png)

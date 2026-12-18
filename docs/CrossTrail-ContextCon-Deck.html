@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrossTrail: Multi-Agent Account-Takeover Defense on Yugabyte Meko</title>
+  <style>
+    @font-face {
+      font-family: "Newsreader";
+      src: url("../public/fonts/newsreader-latin.woff2") format("woff2");
+      font-weight: 400 800;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "IBM Plex Sans";
+      src: url("../public/fonts/ibm-plex-sans-latin.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      src: url("../public/fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      src: url("../public/fonts/ibm-plex-mono-700-latin.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --canvas: #F2F4F6;
+      --surface: #FFFFFF;
+      --surface-muted: #E6EAEF;
+      --ink: #14191F;
+      --secondary: #46505B;
+      --accent: #A61B1B;
+      --accent-soft: #FCECEC;
+      --border: #C5CDD6;
+      --border-strong: #5C6773;
+      --allow: #104E33;
+      --allow-bg: #EBF7F1;
+      --stepup: #7A4200;
+      --stepup-bg: #FEF4E5;
+
+      --dark-canvas: #111316;
+      --dark-surface: #191D22;
+      --dark-muted: #22272E;
+      --dark-ink: #F2F1EC;
+      --dark-secondary: #B4BBC3;
+      --dark-border: #373E47;
+      --dark-accent: #F06A64;
+      --dark-allow: #5ED39F;
+      --dark-stepup: #F2B44D;
+
+      --font-serif: "Newsreader", Georgia, serif;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background: #0D1014;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    button {
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+
+    button:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .deck-controls {
+      position: fixed;
+      right: 24px;
+      bottom: 20px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--ink);
+      color: var(--dark-ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-family: var(--font-mono);
+    }
+
+    .deck-controls button {
+      background: var(--dark-muted);
+      color: var(--dark-ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+
+    .deck-controls button:hover {
+      background: var(--dark-surface);
+    }
+
+    .slide {
+      width: 1920px;
+      height: 1080px;
+      background: var(--canvas);
+      color: var(--ink);
+      position: relative;
+      overflow: hidden;
+      padding: 56px 84px 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .slide.dark {
+      background: var(--dark-canvas);
+      color: var(--dark-ink);
+    }
+
+    @media screen {
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 24px 0 80px;
+        gap: 28px;
+      }
+      .slide {
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    @page {
+      size: 1920px 1080px;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        background: #FFFFFF;
+        padding: 0;
+        margin: 0;
+      }
+      .deck-controls {
+        display: none !important;
+      }
+      .slide {
+        margin: 0;
+        box-shadow: none;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+
+    .slide-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 24px;
+      flex-shrink: 0;
+    }
+
+    .slide.dark .slide-top {
+      border-bottom-color: var(--dark-border);
+    }
+
+    .wordmark {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    .slide-meta {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      color: var(--secondary);
+      letter-spacing: 0.02em;
+    }
+
+    .slide.dark .slide-meta {
+      color: var(--dark-secondary);
+    }
+
+    .slide-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      margin-top: 20px;
+      font-family: var(--font-mono);
+      font-size: 17px;
+      color: var(--secondary);
+      flex-shrink: 0;
+    }
+
+    .slide.dark .slide-foot {
+      border-top-color: var(--dark-border);
+      color: var(--dark-secondary);
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 64px;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    h2 {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 50px;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin-bottom: 14px;
+    }
+
+    h3 {
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 26px;
+      line-height: 1.25;
+      margin-bottom: 10px;
+    }
+
+    p {
+      font-size: 24px;
+      line-height: 1.48;
+      color: var(--secondary);
+    }
+
+    .slide.dark p {
+      color: var(--dark-secondary);
+    }
+
+    .lead {
+      font-size: 29px;
+      line-height: 1.42;
+      color: var(--secondary);
+      max-width: 1220px;
+    }
+
+    .slide.dark .lead {
+      color: var(--dark-secondary);
+    }
+
+    .main-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* Slide 1: Cover */
+    .cover-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 64px;
+      align-items: end;
+      flex: 1;
+    }
+
+    .cover-title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .track-line {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .cover-links {
+      display: flex;
+      justify-content: space-between;
+      gap: 28px;
+      margin-top: 8px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+    }
+
+    .cover-link-item {
+      min-width: 0;
+    }
+
+    .cover-link-item span {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--secondary);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    .cover-link-item strong {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .cover-ledger {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+
+    .ledger-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ledger-row:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .ledger-label {
+      font-size: 21px;
+      color: var(--secondary);
+      max-width: 66%;
+    }
+
+    .ledger-val {
+      font-family: var(--font-serif);
+      font-size: 46px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1;
+    }
+
+    .ledger-val.accent {
+      color: var(--accent);
+    }
+
+    /* 4-Channel Relay Strip identity motif */
+    .relay-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-top: 26px;
+    }
+
+    .relay-cell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 18px;
+    }
+
+    .relay-cell.stop {
+      background: var(--accent-soft);
+      border: 2px solid var(--accent);
+    }
+
+    .relay-cell.dark-cell {
+      background: var(--dark-surface);
+      border-color: var(--dark-border);
+    }
+
+    .relay-ch {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--secondary);
+      margin-bottom: 6px;
+    }
+
+    .relay-cell.stop .relay-ch {
+      color: var(--accent);
+    }
+
+    .relay-desc {
+      font-size: 19px;
+      line-height: 1.32;
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .relay-meta {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      color: var(--secondary);
+      margin-top: 8px;
+    }
+
+    /* Slide 2: Split comparison */
+    .split-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      margin-top: 16px;
+      flex: 1;
+      align-items: stretch;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 26px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .panel.dark-panel {
+      background: var(--dark-surface);
+      border-color: var(--dark-border);
+    }
+
+    .panel.highlight-stop {
+      border: 2px solid var(--accent);
+    }
+
+    .status-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 4px;
+      margin-bottom: 14px;
+      text-transform: uppercase;
+    }
+
+    .tag-block {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tag-allow {
+      background: var(--allow-bg);
+      color: var(--allow);
+    }
+
+    .tag-stepup {
+      background: var(--stepup-bg);
+      color: var(--stepup);
+    }
+
+    .tag-dark-accent {
+      background: #331B1C;
+      color: var(--dark-accent);
+    }
+
+    .tag-dark-allow {
+      background: #142B22;
+      color: var(--dark-allow);
+    }
+
+    .metric-pair-list {
+      list-style: none;
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .metric-pair-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 21px;
+    }
+
+    .metric-pair-list li:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .metric-pair-list strong {
+      font-family: var(--font-mono);
+      font-size: 25px;
+      color: var(--ink);
+    }
+
+    .metric-pair-list strong.bad {
+      color: var(--accent);
+    }
+
+    .metric-pair-list strong.good {
+      color: var(--allow);
+    }
+
+    /* Slide 3: Architecture dark SVG */
+    .arch-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .arch-svg-frame {
+      background: var(--dark-surface);
+      border: 1px solid var(--dark-border);
+      border-radius: 8px;
+      padding: 24px 28px;
+    }
+
+    .arch-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .arch-note {
+      background: var(--dark-surface);
+      border: 1px solid var(--dark-border);
+      border-radius: 8px;
+      padding: 22px 26px;
+    }
+
+    .arch-note h3 {
+      font-size: 22px;
+      color: var(--dark-ink);
+      margin-bottom: 8px;
+    }
+
+    .arch-note p {
+      font-size: 19px;
+      line-height: 1.42;
+      color: var(--dark-secondary);
+    }
+
+    /* Slide 4 & 5: Screenshot + analytical column */
+    .media-split {
+      display: grid;
+      grid-template-columns: 1.24fr 0.76fr;
+      gap: 36px;
+      align-items: center;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .media-split.reverse {
+      grid-template-columns: 0.9fr 1.1fr;
+    }
+
+    .shot-frame {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 12px;
+    }
+
+    .slide.dark .shot-frame {
+      background: var(--dark-surface);
+      border-color: var(--dark-border);
+    }
+
+    .shot-frame img {
+      width: 100%;
+      height: auto;
+      max-height: 625px;
+      object-fit: contain;
+      object-position: top center;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .slide.dark .shot-frame img {
+      border-color: var(--dark-border);
+    }
+
+    .shot-caption {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      color: var(--secondary);
+    }
+
+    .slide.dark .shot-caption {
+      color: var(--dark-secondary);
+    }
+
+    .evidence-stack {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .evidence-stack h2 {
+      font-size: 44px;
+      margin-bottom: 10px;
+    }
+
+    .evidence-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 24px;
+    }
+
+    .evidence-block p {
+      font-size: 19px;
+      line-height: 1.44;
+    }
+
+    .code-line {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      background: var(--surface-muted);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 4px;
+      margin-top: 12px;
+      display: block;
+      line-height: 1.45;
+    }
+
+    .slide.dark .code-line {
+      background: var(--dark-muted);
+      color: var(--dark-ink);
+    }
+
+    /* Tables */
+    table.ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    table.ledger-table th,
+    table.ledger-table td {
+      text-align: left;
+      padding: 17px 20px;
+      border-bottom: 1px solid var(--border);
+      font-size: 20px;
+      line-height: 1.35;
+      vertical-align: top;
+    }
+
+    table.ledger-table thead th {
+      background: var(--surface-muted);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--ink);
+    }
+
+    table.ledger-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .num.good {
+      color: var(--allow);
+    }
+
+    .num.accent {
+      color: var(--accent);
+    }
+
+    /* Slide 6: Twin dark screenshots */
+    .twin-shots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .twin-shots .shot-frame img {
+      max-height: 500px;
+    }
+
+    /* Slide 7: 3-column forensic trace */
+    .three-lanes {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr 1.15fr;
+      gap: 28px;
+      flex: 1;
+      align-items: stretch;
+      margin-top: 16px;
+    }
+
+    .lane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 30px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .lane h3 {
+      font-family: var(--font-serif);
+      font-size: 30px;
+      margin-bottom: 12px;
+    }
+
+    .lane p {
+      font-size: 21px;
+      line-height: 1.48;
+    }
+
+    .step-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .step-list li {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      line-height: 1.4;
+      background: var(--surface-muted);
+      padding: 12px 14px;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    /* Slide 9: Judge handoff */
+    .handoff-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      flex: 1;
+      align-items: stretch;
+      margin-top: 16px;
+    }
+
+    .cmd-block {
+      background: #14191F;
+      color: #F2F1EC;
+      border-radius: 8px;
+      padding: 32px 36px;
+      font-family: var(--font-mono);
+      font-size: 21px;
+      line-height: 1.72;
+      white-space: pre-wrap;
+      border: 1px solid #373E47;
+    }
+
+    .cmd-comment {
+      color: var(--dark-secondary);
+    }
+
+    .url-list {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .url-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px 28px;
+    }
+
+    .url-item span {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      color: var(--secondary);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .url-item strong {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      color: var(--ink);
+      word-break: break-all;
+    }
+
+    .url-item p {
+      font-size: 19px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <nav class="deck-controls" aria-label="Slide navigation">
+    <button type="button" id="prev-slide">Prev</button>
+    <span id="slide-counter" aria-live="polite">01 / 09</span>
+    <button type="button" id="next-slide">Next</button>
+  </nav>
+
+  <!-- SLIDE 1: COVER -->
+  <section class="slide" id="slide-1" aria-label="Slide 1: CrossTrail Cover">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">Yugabyte ContextCon 2026 / Track 03: Remember the Attacker</span>
+    </header>
+
+    <div class="cover-grid">
+      <div class="cover-title-block">
+        <div class="track-line">Theme 03: Agentic Fraud Detection (+ Auditability &amp; Token Efficiency)</div>
+        <h1>Stop multi-channel account takeovers before the wire leaves.</h1>
+        <p class="lead">
+          Five specialized channel agents share risk context through Yugabyte Meko over Streamable HTTP MCP, query a relational PostgreSQL 16 ledger, and adjudicate live with Gemini on Meko-filtered context.
+        </p>
+
+        <div class="relay-strip" aria-label="4-Channel Signal Relay Strip">
+          <div class="relay-cell">
+            <div class="relay-ch">01 / LOGIN AGENT</div>
+            <div class="relay-desc">Warsaw proxy + new ASN</div>
+            <div class="relay-meta">memory_add (score 32)</div>
+          </div>
+          <div class="relay-cell">
+            <div class="relay-ch">02 / DEVICE AGENT</div>
+            <div class="relay-desc">Unseen phone + eSIM swap</div>
+            <div class="relay-meta">memory_promote recall</div>
+          </div>
+          <div class="relay-cell stop">
+            <div class="relay-ch">03 / SUPPORT AGENT</div>
+            <div class="relay-desc">Urgent 2FA downgrade</div>
+            <div class="relay-meta">BLOCKED before wire</div>
+          </div>
+          <div class="relay-cell">
+            <div class="relay-ch">04 / WIRE AGENT</div>
+            <div class="relay-desc">$24,900 wire prevented</div>
+            <div class="relay-meta">SHA-256 dossier saved</div>
+          </div>
+        </div>
+
+        <div class="cover-links">
+          <div class="cover-link-item">
+            <span>GitHub Repository</span>
+            <strong>github.com/rickramoso/crosstrail</strong>
+          </div>
+          <div class="cover-link-item">
+            <span>Live Interactive Demo</span>
+            <strong>rickramoso.github.io/crosstrail</strong>
+          </div>
+          <div class="cover-link-item">
+            <span>Walkthrough Video (3m 04s)</span>
+            <strong>youtu.be/U9GwgZUBwRg</strong>
+          </div>
+        </div>
+      </div>
+
+      <aside class="cover-ledger" aria-label="Measured benchmark summary">
+        <div class="ledger-row">
+          <span class="ledger-label">Attacks stopped before payout (vs 0/8 isolated)</span>
+          <span class="ledger-val accent">8 / 8</span>
+        </div>
+        <div class="ledger-row">
+          <span class="ledger-label">Benign lookalike false freezes</span>
+          <span class="ledger-val">0 / 4</span>
+        </div>
+        <div class="ledger-row">
+          <span class="ledger-label">Funds protected before settlement</span>
+          <span class="ledger-val">$162.9k</span>
+        </div>
+        <div class="ledger-row">
+          <span class="ledger-label">Meko context_search token reduction</span>
+          <span class="ledger-val">92.8%</span>
+        </div>
+        <div class="ledger-row">
+          <span class="ledger-label">Live Gemini prompt token reduction (18/18 calls)</span>
+          <span class="ledger-val">90.8%</span>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="slide-foot">
+      <span>Ricardo Ramos (@rickramoso)</span>
+      <span>Measured live on Meko 1.20261215.0 + PostgreSQL 16.4 + Gemini 3.1 Flash Lite</span>
+      <span>01 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 2: PROBLEM VS SOLUTION -->
+  <section class="slide" id="slide-2" aria-label="Slide 2: Why Isolated Agents Fail">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">02 / The Problem: Context Silos Lose to Multi-Channel ATO</span>
+    </header>
+
+    <div class="main-body">
+      <h2>Each fraud fragment looks ordinary alone. Together they drain the account.</h2>
+      <p class="lead">
+        Across a deterministic stream of 1,800 synthetic events and 45 accounts (8 planted multi-stage attacks and 4 benign lookalike stress cases), isolated agents miss every takeover while shared Meko memory catches all eight before funds settle.
+      </p>
+
+      <div class="split-two">
+        <div class="panel">
+          <div>
+            <span class="status-tag tag-block">Baseline: Isolated Channel Agents (No Meko)</span>
+            <h3>Four silos, zero cross-channel memory</h3>
+            <p>
+              login_agent sees a travel IP. device_agent sees a phone replacement. support_agent sees a polite roaming SIM request. transaction_agent sees one wire below its solo threshold.
+            </p>
+            <ul class="metric-pair-list">
+              <li><span>Attacks stopped before payout</span><strong class="bad">0 / 8 (0.0%)</strong></li>
+              <li><span>Average steps caught early</span><strong class="bad">0.00 steps</strong></li>
+              <li><span>Funds lost to settled payouts</span><strong class="bad">$162,900</strong></li>
+              <li><span>Raw history prompt tokens (18 turns)</span><strong>130,740 tokens</strong></li>
+              <li><span>Cross-account fraud-ring recall</span><strong class="bad">None</strong></li>
+            </ul>
+          </div>
+          <span class="code-line">Verdict on ATK-01 ($18,400) &amp; ATK-02 ($24,900): ALLOW at Step 4</span>
+        </div>
+
+        <div class="panel highlight-stop">
+          <div>
+            <span class="status-tag tag-allow">CrossTrail: Meko Collective Memory + PostgreSQL 16</span>
+            <h3>One governed context layer, five cooperating agents</h3>
+            <p>
+              Routine traffic stays in PostgreSQL (98.9% filtered out of Meko). Risk memories, SQL fraud-ring joins, policy playbooks, and promoted TTPs flow across agents in real time.
+            </p>
+            <ul class="metric-pair-list">
+              <li><span>Attacks stopped before payout</span><strong class="good">8 / 8 (100.0%)</strong></li>
+              <li><span>Benign lookalike false freezes</span><strong class="good">0 / 4 (0.0%)</strong></li>
+              <li><span>Average steps caught before payout</span><strong class="good">+1.63 steps</strong></li>
+              <li><span>Funds protected before clearing</span><strong class="good">$162,900</strong></li>
+              <li><span>Meko-filtered prompt tokens (18 live calls)</span><strong class="good">12,091 (-90.8%)</strong></li>
+            </ul>
+          </div>
+          <span class="code-line">ATK-01 stopped at Step 3; promoted TTP stops ATK-02 at Step 2 &amp; ATK-06 at Step 1</span>
+        </div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>Controlled A/B benchmark on identical 1,800-event ledger</span>
+      <span>Source: data/benchmark-report.json</span>
+      <span>02 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 3: ARCHITECTURE (DARK TECHNICAL SLIDE) -->
+  <section class="slide dark" id="slide-3" aria-label="Slide 3: Dual-Datapack Meko Architecture">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">03 / Architecture: Dual-Datapack Yugabyte Meko MCP + PostgreSQL 16</span>
+    </header>
+
+    <div class="arch-wrap">
+      <div>
+        <h2>Two governed datapacks, 16 live MCP tools, and SQL inside the context.</h2>
+        <p class="lead">
+          1,759 routine events remain strictly in PostgreSQL. Only 19 risk signals enter Meko, keeping retrieval sharp and audit traces isolated from policy knowledge.
+        </p>
+      </div>
+
+      <div class="arch-svg-frame">
+        <svg viewBox="0 0 1680 430" width="1680" height="430" role="img" aria-label="CrossTrail architecture diagram connecting event stream, PostgreSQL 16 ledger, 5 channel agents, two Meko datapacks, and Gemini adjudication">
+          <defs>
+            <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#8C97A4"/>
+            </marker>
+            <marker id="arrow-crimson" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#F06A64"/>
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#5ED39F"/>
+            </marker>
+          </defs>
+
+          <!-- Box 1: Event Stream -->
+          <rect x="12" y="42" width="286" height="144" rx="8" fill="#22272E" stroke="#5C6773" stroke-width="1.5"/>
+          <text x="32" y="78" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">MULTI-CHANNEL STREAM</text>
+          <text x="32" y="114" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="23" font-weight="700">1,800 Events</text>
+          <text x="32" y="144" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">45 accounts, 4 channels</text>
+          <text x="32" y="168" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14">8 attacks / 4 benign tests</text>
+
+          <!-- Box 2: PostgreSQL 16 / Meko AMP -->
+          <rect x="12" y="238" width="286" height="162" rx="8" fill="#191D22" stroke="#5ED39F" stroke-width="1.5"/>
+          <text x="32" y="274" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">POSTGRESQL 16 / AMP</text>
+          <text x="32" y="308" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="21" font-weight="700">Relational SQL Truth</text>
+          <text x="32" y="338" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="13.5">accounts / devices / events</text>
+          <text x="32" y="362" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="13.5">ASN bursts, mule IBAN joins</text>
+          <text x="32" y="386" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="13.5">98.9% noise stays in SQL</text>
+
+          <!-- Box 3: 5 Agents -->
+          <rect x="348" y="42" width="398" height="358" rx="8" fill="#22272E" stroke="#5C6773" stroke-width="1.5"/>
+          <text x="370" y="78" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">FIVE SPECIALIZED AGENTS</text>
+          <rect x="370" y="98" width="354" height="44" rx="4" fill="#191D22" stroke="#5C6773"/>
+          <text x="384" y="126" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="15">login_agent (ASN + geo velocity)</text>
+          <rect x="370" y="154" width="354" height="44" rx="4" fill="#191D22" stroke="#5C6773"/>
+          <text x="384" y="182" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="15">device_agent (fingerprint + root)</text>
+          <rect x="370" y="210" width="354" height="44" rx="4" fill="#191D22" stroke="#5C6773"/>
+          <text x="384" y="238" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="15">support_agent (2FA social eng.)</text>
+          <rect x="370" y="266" width="354" height="44" rx="4" fill="#191D22" stroke="#5C6773"/>
+          <text x="384" y="294" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="15">transaction_agent (wire + mule)</text>
+          <rect x="370" y="326" width="354" height="52" rx="4" fill="#191D22" stroke="#F06A64" stroke-width="1.8"/>
+          <text x="384" y="358" fill="#F06A64" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="700">lead_investigator_agent (verdict)</text>
+
+          <!-- Box 4: Datapack 1 -->
+          <rect x="802" y="36" width="474" height="162" rx="8" fill="#191D22" stroke="#F2B44D" stroke-width="1.8"/>
+          <text x="826" y="72" fill="#F2B44D" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">DATAPACK 1 / crosstrail-raw-signals</text>
+          <text x="826" y="106" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="20.5" font-weight="700">Ephemeral Signals &amp; Turns (98% saved)</text>
+          <text x="826" y="136" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">memory_add (19 signals, score &gt;= 20)</text>
+          <text x="826" y="160" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">conversation_add_message (seed idempotency)</text>
+          <text x="826" y="184" fill="#F2B44D" font-family="IBM Plex Mono, monospace" font-size="14.5">force_source: "memory", filters: account_id</text>
+
+          <!-- Box 5: Datapack 2 -->
+          <rect x="802" y="232" width="474" height="172" rx="8" fill="#191D22" stroke="#F06A64" stroke-width="1.8"/>
+          <text x="826" y="268" fill="#F06A64" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">DATAPACK 2 / crosstrail-confirmed-intel</text>
+          <text x="826" y="302" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="20.5" font-weight="700">Playbooks, TTPs &amp; Dossiers (90% saved)</text>
+          <text x="826" y="332" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">4 KB playbooks (16 chunks), 6 promoted TTPs</text>
+          <text x="826" y="356" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">12 SHA-256 artifacts (artifact_put / get)</text>
+          <text x="826" y="380" fill="#F06A64" font-family="IBM Plex Mono, monospace" font-size="14.5">conversation_search_opt_out: true</text>
+
+          <!-- Box 6: Live Gemini Adjudication & Audit -->
+          <rect x="1334" y="42" width="332" height="358" rx="8" fill="#22272E" stroke="#5ED39F" stroke-width="1.5"/>
+          <text x="1358" y="78" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">LIVE LLM + AUDIT OUTPUT</text>
+          <text x="1358" y="116" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="22" font-weight="700">Gemini 3.1 Flash Lite</text>
+          <text x="1358" y="150" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">18/18 structured JSON</text>
+          <text x="1358" y="176" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">turn adjudications</text>
+          <text x="1358" y="218" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">12/12 plain-English</text>
+          <text x="1358" y="244" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">two-minute audit narratives</text>
+          <rect x="1358" y="274" width="284" height="104" rx="4" fill="#191D22" stroke="#5C6773"/>
+          <text x="1374" y="306" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="15.5" font-weight="700">169 MCP Calls / 0 Failed</text>
+          <text x="1374" y="334" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="14.5">16 Meko tools exercised</text>
+          <text x="1374" y="360" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">Streamable HTTP /mcp</text>
+
+          <!-- Arrows -->
+          <line x1="155" y1="186" x2="155" y2="236" stroke="#5ED39F" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+          <line x1="298" y1="114" x2="346" y2="114" stroke="#B4BBC3" stroke-width="2.5" marker-end="url(#arrow-muted)"/>
+          <line x1="298" y1="316" x2="346" y2="316" stroke="#5ED39F" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+          <line x1="746" y1="120" x2="800" y2="120" stroke="#B4BBC3" stroke-width="2.5" marker-end="url(#arrow-muted)"/>
+          <line x1="746" y1="318" x2="800" y2="318" stroke="#F06A64" stroke-width="2.5" marker-end="url(#arrow-crimson)"/>
+          <line x1="1276" y1="120" x2="1332" y2="120" stroke="#B4BBC3" stroke-width="2.5" marker-end="url(#arrow-muted)"/>
+          <line x1="1276" y1="318" x2="1332" y2="318" stroke="#F06A64" stroke-width="2.5" marker-end="url(#arrow-crimson)"/>
+        </svg>
+      </div>
+
+      <div class="arch-strip">
+        <div class="arch-note">
+          <h3>All 6 Meko Context Capabilities</h3>
+          <p>Conversations (verbatim + idempotent seed), private-to-shared memory promotion, hybrid KB search, decision traces, SHA-256 artifacts, and governed datapacks.</p>
+        </div>
+        <div class="arch-note">
+          <h3>SQL + Semantic Context Blending</h3>
+          <p>Linked mule accounts found by PostgreSQL IBAN and emulator joins feed directly into Meko metadata filters so searches pull exact cross-account evidence.</p>
+        </div>
+        <div class="arch-note">
+          <h3>Zero Lock-in Deployment</h3>
+          <p>Runs locally on Meko + PGlite PostgreSQL 16.4 with one command, or connects to Meko Cloud and YugabyteDB / Meko AMP Postgres via DATABASE_URL.</p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>Project: crosstrail-ato-defense (Streamable HTTP MCP)</span>
+      <span>datapack_update enforces conversation_search_opt_out: true on confirmed-intel</span>
+      <span>03 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 4: COLLECTIVE MEMORY IN ACTION -->
+  <section class="slide" id="slide-4" aria-label="Slide 4: Collective Memory Promotion">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">04 / Collective Memory: One Blocked Attack Protects Future Accounts</span>
+    </header>
+
+    <div class="media-split">
+      <div class="shot-frame">
+        <img src="screenshots/case-walkthrough-light.png" width="1440" height="900" alt="CrossTrail Case Walkthrough showing ATK-02 stopped at Step 2 via promoted ATK-01 collective learning">
+        <div class="shot-caption">Live workbench screenshot: ATK-02 stopped at Step 2 via promoted learning from ATK-01 ($24,900 protected)</div>
+      </div>
+
+      <div class="evidence-stack">
+        <div>
+          <h2>memory_promote stops paraphrased variants earlier.</h2>
+          <p>
+            When lead_investigator_agent confirms an attack, it promotes the tactic signature into crosstrail-confirmed-intel. Later attacks on completely different accounts trigger earlier freezes without hardcoded regexes.
+          </p>
+        </div>
+
+        <div class="evidence-block">
+          <span class="status-tag tag-block">Cross-Account Recall #1</span>
+          <h3>ATK-01 (ACC-104) -&gt; ATK-02 (ACC-119)</h3>
+          <p>
+            ATK-01 (Warsaw proxy + roaming SIM 2FA downgrade) is blocked at Step 3 and promoted. When ACC-119 sees a paraphrased Prague eSIM MFA switch, Gemini reads the promoted learning and blocks at Step 2, two steps before a $24,900 wire.
+          </p>
+        </div>
+
+        <div class="evidence-block">
+          <span class="status-tag tag-block">Cross-Account Recall #2</span>
+          <h3>ATK-05 (ACC-133) -&gt; ATK-06 (ACC-141)</h3>
+          <p>
+            After ATK-05 (session cookie replay + silent API key minting) is promoted, ATK-06 is stopped on Step 1, three steps before a $28,500 ACH payout.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>Zero hardcoded campaign regexes or scenario IDs in src/agents.js</span>
+      <span>Benign lookalikes BEN-01 to BEN-04 stay at 0 false freezes</span>
+      <span>04 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 5: MEASURED BENCHMARK & TOKEN EFFICIENCY -->
+  <section class="slide" id="slide-5" aria-label="Slide 5: Measured A/B Benchmark and Token Efficiency">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">05 / Measured A/B Benchmark: 92.8% Meko Savings &amp; 90.8% LLM Prompt Savings</span>
+    </header>
+
+    <div class="media-split reverse">
+      <div class="evidence-stack">
+        <div>
+          <h2>More accuracy, 10x fewer prompt tokens.</h2>
+          <p>
+            Every figure below is measured from a live run of npm run benchmark:live against Meko 1.20261215.0, PostgreSQL 16.4, and 30/30 live Gemini calls.
+          </p>
+        </div>
+
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Isolated</th>
+              <th>Meko</th>
+              <th>Delta</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Attacks stopped</td>
+              <td class="num accent">0 / 8</td>
+              <td class="num good">8 / 8</td>
+              <td class="num good">+100%</td>
+            </tr>
+            <tr>
+              <td>Benign false freezes</td>
+              <td class="num">0 / 4</td>
+              <td class="num good">0 / 4</td>
+              <td class="num good">0 FP</td>
+            </tr>
+            <tr>
+              <td>Funds protected</td>
+              <td class="num accent">$0</td>
+              <td class="num good">$162,900</td>
+              <td class="num good">+$162.9k</td>
+            </tr>
+            <tr>
+              <td>Meko search tokens</td>
+              <td class="num">347,000</td>
+              <td class="num good">25,000</td>
+              <td class="num good">-92.8%</td>
+            </tr>
+            <tr>
+              <td>Live LLM prompts (18)</td>
+              <td class="num">130,740</td>
+              <td class="num good">12,091</td>
+              <td class="num good">-90.8%</td>
+            </tr>
+            <tr>
+              <td>Est. LLM run cost</td>
+              <td class="num">$0.0148</td>
+              <td class="num good">$0.0030</td>
+              <td class="num good">-80.0%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="shot-frame">
+        <img src="screenshots/ab-benchmark-light.png" width="1440" height="900" alt="CrossTrail A/B Benchmark screen showing 8/8 detection, 92.8% Meko savings, and 90.8% live LLM savings">
+        <div class="shot-caption">Live A/B Benchmark view: raw-signals at 98% saved (3k vs 120k), confirmed-intel at 90% saved (22k vs 227k)</div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>30/30 live Gemini calls (18 turn adjudications + 12 narratives)</span>
+      <span>169 Meko MCP calls across 16 tools, 0 failures</span>
+      <span>05 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 6: LIVE MEKO NATIVE DASHBOARD + POSTGRESQL -->
+  <section class="slide dark" id="slide-6" aria-label="Slide 6: Live Meko Dashboard and PostgreSQL Explorer">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">06 / Platform Proof: Native Yugabyte Meko Dashboard &amp; Live SQL Context</span>
+    </header>
+
+    <div class="main-body" style="gap: 24px;">
+      <div>
+        <h2>Real Meko telemetry and real SQL joins, inspected live.</h2>
+        <p class="lead">
+          Left: Yugabyte Meko's native dashboard inspecting crosstrail-confirmed-intel (90% saved, 4 KB files / 16 chunks, 6 collective memories, 12 artifacts). Right: CrossTrail's live PostgreSQL explorer running mule-IBAN and ASN burst joins.
+        </p>
+      </div>
+
+      <div class="twin-shots">
+        <div class="shot-frame">
+          <img src="screenshots/meko-native-dashboard.png" width="1440" height="900" alt="Yugabyte Meko native dashboard showing crosstrail-confirmed-intel with 90% tokens saved, 4 knowledge files, 6 collective memories, and 12 artifacts">
+          <div class="shot-caption">Meko native UI (127.0.0.1:7777): confirmed-intel at 90% saved, 4 KB files indexed, 6 promoted memories, 12 artifacts</div>
+        </div>
+        <div class="shot-frame">
+          <img src="screenshots/meko-postgres-dark.png" width="1440" height="900" alt="CrossTrail dark mode Meko and PostgreSQL governance explorer showing SQL queries and dual datapacks">
+          <div class="shot-caption">CrossTrail dark mode: dual-datapack metrics + live SQL queries detecting ASN bursts (ATK-03), mule IBANs (ATK-04), and rooted emulators (ATK-07)</div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>100% live Meko MCP + PostgreSQL 16.4 (no mock stubs)</span>
+      <span>Ready for Meko Cloud &amp; Meko AMP Postgres via env vars</span>
+      <span>06 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 7: AUDITABILITY & CRASH-AND-RESUME -->
+  <section class="slide" id="slide-7" aria-label="Slide 7: Two-Minute Auditability and Crash Resume">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">07 / Auditability &amp; Resilience: Explain Any Decision in Under Two Minutes</span>
+    </header>
+
+    <div class="main-body">
+      <h2>Every freeze carries a plain-English story, a SHA-256 dossier, and crash replay.</h2>
+      <p class="lead">
+        Risk analysts and regulators can inspect every agent turn, retrieved Meko memory, SQL join row, and content-verified artifact without reading source code.
+      </p>
+
+      <div class="three-lanes">
+        <div class="lane">
+          <div>
+            <span class="status-tag tag-allow">01 / Two-Minute Explanation</span>
+            <h3>Plain-English auditor summary</h3>
+            <p>
+              Gemini synthesizes each multi-agent verdict into clear English naming the exact cross-channel sequence, the matched policy playbook, the SQL rows checked, and why benign lookalikes (BEN-01 to BEN-04) were cleared.
+            </p>
+          </div>
+          <span class="code-line">12/12 narratives generated live via gemini-3.1-flash-lite-preview</span>
+        </div>
+
+        <div class="lane">
+          <div>
+            <span class="status-tag tag-stepup">02 / Immutable Artifacts</span>
+            <h3>SHA-256 content-hashed dossiers</h3>
+            <p>
+              Every investigation stores a complete Markdown dossier in crosstrail-confirmed-intel using artifact_put. Both automated tests and the UI modal verify exact SHA-256 integrity live via artifact_get.
+            </p>
+          </div>
+          <span class="code-line">artifact_put -&gt; sha256 verify via artifact_get (12/12 PASS)</span>
+        </div>
+
+        <div class="lane">
+          <div>
+            <span class="status-tag tag-block">03 / Verified Crash &amp; Resume</span>
+            <h3>ATK-08 isolated crash recovery</h3>
+            <p>
+              Steps 1 and 2 execute inside an isolated scope that drops all local variables. Recovery rebuilds state strictly from Meko conversation_get.
+            </p>
+            <ul class="step-list">
+              <li>1. Reload Meko: Step 1 (32) + Step 2 (33) = 65</li>
+              <li>2. Replay Step 2 (same seed): 0 duplicates</li>
+              <li>3. Resume Step 3: BLOCK $19,600 (risk 88/100)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>Satisfies Theme 03 audit requirements and Theme 07 replay/resume criteria</span>
+      <span>Verified automatically by npm test and npm run verify</span>
+      <span>07 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 8: ENGINEERING RIGOR V1 TO V2 -->
+  <section class="slide" id="slide-8" aria-label="Slide 8: Engineering Audit from v1 to v2">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">08 / Engineering Discipline: Audited v1 Baseline vs Final v2 Release</span>
+    </header>
+
+    <div class="main-body" style="gap: 24px;">
+      <div>
+        <h2>Self-audited code, telemetry, and retrieval quality before submission.</h2>
+        <p class="lead">
+          After the first working build, we audited Meko's own metrics and source code, eliminated five technical gaps, and locked every invariant behind automated tests.
+        </p>
+      </div>
+
+      <table class="ledger-table">
+        <thead>
+          <tr>
+            <th>Engineering Dimension</th>
+            <th>Initial v1 Baseline</th>
+            <th>Final v2 Submission</th>
+            <th>Measured Gain</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Meko search token efficiency</strong></td>
+            <td>109,600 tokens sent (83.6% saved; broad auto queries, limit 8-10)</td>
+            <td><strong>25,000 tokens sent (92.8% saved)</strong> via force_source, account_id filters, limit 3, benign KB gating</td>
+            <td class="num good">-77.2% tokens sent</td>
+          </tr>
+          <tr>
+            <td><strong>Low-relevance retrieval noise</strong></td>
+            <td>230 low-relevance hits in raw-signals; 37 in confirmed-intel</td>
+            <td><strong>10 low hits in raw-signals</strong>; conversation_search_opt_out: true via datapack_update</td>
+            <td class="num good">-95.7% raw noise</td>
+          </tr>
+          <tr>
+            <td><strong>Turn-level LLM adjudication</strong></td>
+            <td>Post-hoc narrator only (12 calls); no turn-level LLM verdicts</td>
+            <td><strong>18/18 live JSON turn adjudications</strong> + 12/12 narratives (30/30 live Gemini with 429 retry)</td>
+            <td class="num good">90.8% LLM saved</td>
+          </tr>
+          <tr>
+            <td><strong>Zero shortcuts in src/agents.js</strong></td>
+            <td>Hardcoded BEN-04 branch, campaign regexes, local pre-crash array read</td>
+            <td>Pure behavioral rules, LLM/semantic TTP recall, ATK-08 parsed strictly from conversation_get</td>
+            <td class="num good">16/16 checks PASS</td>
+          </tr>
+          <tr>
+            <td><strong>Design, portability &amp; QA</strong></td>
+            <td>Local fallback path in src/llm.js; 3+1 uneven card grid</td>
+            <td>Env-only GEMINI_API_KEY, balanced 2x2/3x2 grids, impeccable detect = [], 0 px overflow (3 viewports)</td>
+            <td class="num good">4/4 tests PASS</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="slide-foot">
+      <span>Every invariant enforced by test/crosstrail.test.js and scripts/verify-submission.js</span>
+      <span>Zero leaked secrets, zero external coauthors</span>
+      <span>08 / 09</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 9: RUN & VERIFY IN 2 MINUTES -->
+  <section class="slide" id="slide-9" aria-label="Slide 9: Run and Inspect CrossTrail">
+    <header class="slide-top">
+      <span class="wordmark">CrossTrail</span>
+      <span class="slide-meta">09 / Judge Handoff: Inspect Live in Browser or Run Locally in 2 Minutes</span>
+    </header>
+
+    <div class="main-body">
+      <h2>Zero-setup live workbench, open source, reproducible end to end.</h2>
+      <p class="lead">
+        Judges can explore all 12 cases, A/B metrics, SQL queries, and SHA-256 dossiers immediately on GitHub Pages, or run the full live Meko MCP + PostgreSQL benchmark locally.
+      </p>
+
+      <div class="handoff-grid">
+        <div class="cmd-block"><span class="cmd-comment"># 1. Start local Yugabyte Meko (or export MEKO_MCP_URL &amp; MEKO_API_KEY)</span>
+meko start &amp;&amp; meko status
+
+<span class="cmd-comment"># 2. Install dependencies (Node.js 22+)</span>
+npm install
+
+<span class="cmd-comment"># 3. Run full 1,800-event live Meko + PostgreSQL benchmark</span>
+npm run benchmark
+<span class="cmd-comment"># Optional live Gemini turn adjudications (30 calls):</span>
+GEMINI_API_KEY="your-key" npm run benchmark:live
+
+<span class="cmd-comment"># 4. Run automated test suite + 16 ContextCon checks</span>
+npm test &amp;&amp; npm run verify
+
+<span class="cmd-comment"># 5. Open live interactive workbench (http://127.0.0.1:4321)</span>
+npm start</div>
+
+        <div class="url-list">
+          <div class="url-item">
+            <span>Interactive Workbench (Zero Setup)</span>
+            <strong>https://rickramoso.github.io/crosstrail/</strong>
+            <p>4 views, light and dark modes, 12 cases, SQL inspector, and SHA-256 dossier modal.</p>
+          </div>
+          <div class="url-item">
+            <span>Public GitHub Repository</span>
+            <strong>https://github.com/rickramoso/crosstrail</strong>
+            <p>Full Node.js + PostgreSQL 16 + Meko MCP source, 4 fraud playbooks, tests, and DESIGN.md.</p>
+          </div>
+          <div class="url-item">
+            <span>Narrated Walkthrough Video (3m 04s)</span>
+            <strong>https://youtu.be/U9GwgZUBwRg</strong>
+            <p>1080p walkthrough with English captions covering ATK-02 recall, 92.8% token savings, and ATK-08 crash recovery.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="slide-foot">
+      <span>CrossTrail by Ricardo Ramos (@rickramoso)</span>
+      <span>Yugabyte ContextCon 2026 / Theme 03: Agentic Fraud Detection</span>
+      <span>09 / 09</span>
+    </footer>
+  </section>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const counter = document.getElementById('slide-counter');
+      const prevBtn = document.getElementById('prev-slide');
+      const nextBtn = document.getElementById('next-slide');
+      const storageKey = 'crosstrail_deck_slide';
+      let current = Math.min(slides.length - 1, Math.max(0, Number(localStorage.getItem(storageKey) || 0)));
+
+      function updateCounter() {
+        const num = String(current + 1).padStart(2, '0');
+        const total = String(slides.length).padStart(2, '0');
+        counter.textContent = num + ' / ' + total;
+        localStorage.setItem(storageKey, String(current));
+      }
+
+      function goTo(index) {
+        current = Math.min(slides.length - 1, Math.max(0, index));
+        updateCounter();
+        const target = slides[current];
+        if (target) {
+          window.scrollTo({ top: target.offsetTop - 20, behavior: 'smooth' });
+        }
+      }
+
+      prevBtn.addEventListener('click', () => goTo(current - 1));
+      nextBtn.addEventListener('click', () => goTo(current + 1));
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(current + 1);
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(current - 1);
+      });
+
+      updateCounter();
+    })();
+  </script>
+</body>
+</html>

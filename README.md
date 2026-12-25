@@ -21,6 +21,7 @@ All figures below come from running `npm run benchmark:live` against a live Meko
 |---|---|---|---|
 | Attacks stopped before payout | 0 / 8 (0.0%) | 8 / 8 (100.0%) | +8 attacks stopped |
 | Benign lookalike false freezes | 0 / 4 | 0 / 4 | 0 false positives |
+| Precision / Recall (attack detection) | N/A / 0.0% (0 TP, 0 FP) | **100.0% / 100.0%** (8 TP, 0 FP, 0 FN) | +100.0 pp recall, 0 false freezes |
 | Average steps caught before payout | 0.00 steps | 1.63 steps | +1.63 steps earlier |
 | Funds protected before clearing | $0 | $162,900 | +$162,900 protected |
 | Meko `context_search` tokens (`datapack_metrics`) | 347,000 raw baseline | 25,000 sent (30 searches) | **92.8% reduction** (322,000 saved) |

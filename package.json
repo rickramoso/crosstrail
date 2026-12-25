@@ -9,7 +9,7 @@
     "benchmark": "node scripts/run-benchmark.js",
     "benchmark:live": "node scripts/run-benchmark.js --live-llm",
     "build:static": "node scripts/build-static.js",
-    "video": "python3 scripts/make-demo-video.py",
+    "video": "node scripts/render-demo-video.mjs",
     "test": "node --test test/*.test.js",
     "verify": "node scripts/verify-submission.js"
   },

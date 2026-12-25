@@ -1,31 +1,236 @@
 1
-00:00:00,300 --> 00:00:16,310
-Account takeovers rarely look dangerous in one channel. CrossTrail connects five specialized fraud agents over Yugabyte Meko and PostgreSQL 16 so they share risk signals across channels and freeze attacks before outbound transfers clear.
+00:00:00,350 --> 00:00:07,684
+Patient account takeovers defeat isolated fraud agents
+because each step looks ordinary alone.
 
 2
-00:00:16,460 --> 00:00:43,510
-Watch attack one on account A C C 104. A Polish residential proxy login, a headless Linux device, and a roaming SIM support ticket each stay below the freeze threshold alone, so isolated agents miss the takeover. With Meko collective memory, the support agent recalls both earlier signals and blocks the eighteen thousand four hundred dollar wire one step early.
+00:00:07,684 --> 00:00:13,497
+CrossTrail connects five agents over Yugabyte
+Meko Cloud and PostgreSQL 16.
 
 3
-00:00:43,660 --> 00:01:06,390
-Next, the lead investigator promotes that confirmed attack pattern into the confirmed-intel datapack using memory promote. When a completely different customer, account A C C 119, gets a paraphrased Prague eSIM downgrade request, Gemini reads Meko's promoted signature and stops the twenty-four thousand nine hundred dollar transfer two steps before payout.
+00:00:13,497 --> 00:00:19,579
+Across 1,800 events and 45 accounts, isolated
+agents stop zero of eight attacks.
 
 4
-00:01:06,540 --> 00:01:27,190
-Meko works hand-in-hand with relational PostgreSQL 16. On attack four, a real SQL join spots that the new beneficiary IBAN is already linked to flagged account A C C 112. CrossTrail passes both linked accounts into Meko's metadata filter and freezes the mule transfer before settlement.
+00:00:19,579 --> 00:00:23,961
+CrossTrail stops all eight before
+payout, with zero false
 
 5
-00:01:27,340 --> 00:01:52,750
-Here is Yugabyte Meko's live dashboard running our two separate governed datapacks. Out of one thousand eight hundred synthetic events in PostgreSQL, ninety-eight point nine percent of routine traffic stays out of Meko. Raw signals saves ninety-eight percent of tokens, and confirmed intel holds our four fraud playbooks, six promoted signatures, and twelve immutable artifacts at ninety percent savings.
+00:00:23,961 --> 00:00:27,986
+freezes, 91 and 100 percent
+context relevance on Meko
 
 6
-00:01:52,900 --> 00:02:19,910
-Across all one thousand eight hundred events, isolated agents stop zero of eight attacks. Meko collective memory stops eight of eight with zero false freezes on benign lookalikes, protecting one hundred sixty-two thousand nine hundred dollars. Meko cuts retrieval tokens by ninety-two point eight percent, and cuts real Gemini adjudication prompt tokens by ninety point eight percent across eighteen live calls.
+00:00:27,986 --> 00:00:31,921
+Cloud, and 90.8 percent
+fewer Gemini prompt tokens.
 
 7
-00:02:20,060 --> 00:02:46,230
-For production auditability, every decision writes a SHA-256 content-hashed dossier via artifact put and a two-minute plain-English explanation. On attack eight, we simulate a worker crash after step two, wipe all local memory, recover both prior scores strictly from Meko conversation get, replay step two with zero duplicates via seed, and block the wire at step three.
+00:00:33,017 --> 00:00:38,098
+Here is the live CrossTrail workbench
+on attack one, account ACC-104.
 
 8
-00:02:46,380 --> 00:03:04,310
-CrossTrail is open source under Apache 2, connects directly to Meko Local, Meko Cloud, and Meko AMP Postgres, and runs with zero setup in your browser at rickramoso dot github dot io slash crosstrail.
+00:00:38,098 --> 00:00:41,285
+A Warsaw residential proxy login scores 32.
+
+9
+00:00:41,285 --> 00:00:44,386
+An unseen headless Linux device scores 34.
+
+10
+00:00:44,386 --> 00:00:49,123
+Alone, neither crosses the freeze
+threshold, so isolated agents
+
+11
+00:00:49,123 --> 00:00:52,310
+let an 18,400 dollar wire
+clear at step four.
+
+12
+00:00:52,310 --> 00:00:55,411
+With Meko Cloud, the
+device agent pulls the
+
+13
+00:00:55,411 --> 00:01:00,062
+prior login signal from
+raw-signals, checks policy playbooks,
+
+14
+00:01:00,062 --> 00:01:03,508
+and blocks the account
+two steps before payout.
+
+15
+00:01:04,617 --> 00:01:09,367
+When lead investigator confirms attack
+one, it calls memory
+
+16
+00:01:09,367 --> 00:01:14,025
+promote to store the
+tactic signature in confirmed-intel.
+
+17
+00:01:14,025 --> 00:01:21,663
+Later, a different customer, account ACC-119, receives
+a paraphrased Prague eSIM swap request.
+
+18
+00:01:21,663 --> 00:01:25,575
+There are no hardcoded campaign
+rules in our code.
+
+19
+00:01:25,575 --> 00:01:29,673
+Gemini reads the promoted tactic
+from Meko Cloud and
+
+20
+00:01:29,673 --> 00:01:32,934
+blocks the 24,900 dollar
+wire at step two.
+
+21
+00:01:32,934 --> 00:01:39,268
+The same promotion stops attack six three
+steps before a 28,500 dollar transfer.
+
+22
+00:01:40,383 --> 00:01:45,759
+CrossTrail blends relational PostgreSQL
+directly into Meko context.
+
+23
+00:01:45,759 --> 00:01:49,701
+Out of 1,800 events, 96.7
+percent of routine traffic
+
+24
+00:01:49,701 --> 00:01:53,195
+stays in SQL so
+noise never dilutes retrieval.
+
+25
+00:01:53,195 --> 00:01:56,510
+On attack four, a real
+SQL join spots that the
+
+26
+00:01:56,510 --> 00:02:01,616
+new beneficiary IBAN is already
+linked to flagged account ACC-112.
+
+27
+00:02:01,616 --> 00:02:07,888
+CrossTrail passes that linked account straight
+into Meko metadata filters, pulls
+
+28
+00:02:07,888 --> 00:02:12,994
+the prior fraud record, and blocks
+the 16,500 dollar mule transfer.
+
+29
+00:02:14,083 --> 00:02:19,269
+Inside the live Meko Cloud
+portal, raw-signals holds ephemeral risk
+
+30
+00:02:19,269 --> 00:02:24,007
+memories at 91 percent relevance
+and 90 percent token savings.
+
+31
+00:02:24,007 --> 00:02:30,623
+Confirmed-intel holds four indexed fraud playbooks,
+six promoted tactics, and twelve
+
+32
+00:02:30,623 --> 00:02:37,239
+SHA-256 dossiers at 100 percent relevance,
+with conversation search opt-out enabled.
+
+33
+00:02:37,239 --> 00:02:42,067
+Across all 1,800 events, CrossTrail
+hits 100 percent precision
+
+34
+00:02:42,067 --> 00:02:46,358
+and recall, stops attacks 2.25
+steps earlier on average,
+
+35
+00:02:46,358 --> 00:02:51,008
+protects 162,900 dollars, and cuts
+live Gemini prompt tokens
+
+36
+00:02:51,008 --> 00:02:54,494
+by 90.8 percent across 25 token-usage traces.
+
+37
+00:02:55,583 --> 00:02:59,263
+Every freeze must survive an
+audit and a worker crash.
+
+38
+00:02:59,263 --> 00:03:03,842
+Switching to night-shift mode on
+attack eight, CrossTrail writes
+
+39
+00:03:03,842 --> 00:03:07,686
+a plain-English summary and a
+SHA-256 hashed dossier to
+
+40
+00:03:07,686 --> 00:03:11,365
+Meko via artifact put, verified
+live by artifact get.
+
+41
+00:03:11,365 --> 00:03:15,781
+After step two, we simulate a
+worker crash and drop local memory.
+
+42
+00:03:15,781 --> 00:03:20,278
+Recovery reads both prior turns
+strictly from Meko conversation
+
+43
+00:03:20,278 --> 00:03:23,876
+get, replays step two with
+zero duplicates via seed,
+
+44
+00:03:23,876 --> 00:03:27,474
+and blocks the 19,600 dollar
+transfer at step three.
+
+45
+00:03:28,583 --> 00:03:33,492
+Try custom fraud or benign events
+yourself in the Live Simulator,
+
+46
+00:03:33,492 --> 00:03:38,489
+with zero setup, at rickramoso dot
+github dot io slash crosstrail.
+
+47
+00:03:38,489 --> 00:03:42,415
+The full open-source repository
+runs on Meko Cloud,
+
+48
+00:03:42,415 --> 00:03:46,074
+Meko Local, or YugabyteDB
+and Meko AMP Postgres.

@@ -682,10 +682,10 @@
     table.ledger-table th,
     table.ledger-table td {
       text-align: left;
-      padding: 17px 20px;
+      padding: 13px 18px;
       border-bottom: 1px solid var(--border);
-      font-size: 20px;
-      line-height: 1.35;
+      font-size: 19px;
+      line-height: 1.32;
       vertical-align: top;
     }
 
@@ -895,8 +895,8 @@
             <strong>rickramoso.github.io/crosstrail</strong>
           </div>
           <div class="cover-link-item">
-            <span>Walkthrough Video (3m 04s)</span>
-            <strong>youtu.be/U9GwgZUBwRg</strong>
+            <span>Walkthrough Video (3m 47s)</span>
+            <strong>youtu.be/vMGcKiske9E</strong>
           </div>
         </div>
       </div>
@@ -957,7 +957,7 @@
               <li><span>Attacks stopped before payout</span><strong class="bad">0 / 8 (0.0%)</strong></li>
               <li><span>Average steps caught early</span><strong class="bad">0.00 steps</strong></li>
               <li><span>Funds lost to settled payouts</span><strong class="bad">$162,900</strong></li>
-              <li><span>Raw history prompt tokens (18 turns)</span><strong>130,740 tokens</strong></li>
+              <li><span>Raw history prompt tokens (13 turns)</span><strong>94,438 tokens</strong></li>
               <li><span>Cross-account fraud-ring recall</span><strong class="bad">None</strong></li>
             </ul>
           </div>
@@ -969,7 +969,7 @@
             <span class="status-tag tag-allow">CrossTrail: Meko Collective Memory + PostgreSQL 16</span>
             <h3>One governed context layer, five cooperating agents</h3>
             <p>
-              Routine traffic stays in PostgreSQL (98.9% filtered out of Meko). Risk memories, SQL fraud-ring joins, policy playbooks, and promoted TTPs flow across agents in real time.
+              Routine traffic stays in PostgreSQL (96.7% filtered out of Meko Cloud). Risk memories, SQL fraud-ring joins, policy playbooks, and promoted TTPs flow across agents in real time.
             </p>
             <ul class="metric-pair-list">
               <li><span>Attacks stopped before payout</span><strong class="good">8 / 8 (100.0%)</strong></li>
@@ -979,7 +979,7 @@
               <li><span>Meko Cloud &amp; Gemini token savings</span><strong class="good">89.4% / 90.8%</strong></li>
             </ul>
           </div>
-          <span class="code-line">ATK-01 stopped at Step 3; promoted TTP stops ATK-02 at Step 2 &amp; ATK-06 at Step 1</span>
+          <span class="code-line">ATK-01 stopped at Step 2; promoted TTP stops ATK-02 at Step 2 &amp; ATK-06 at Step 1</span>
         </div>
       </div>
     </div>
@@ -1000,9 +1000,9 @@
 
     <div class="arch-wrap">
       <div>
-        <h2>Two governed datapacks, 16 live MCP tools, and SQL inside the context.</h2>
+        <h2>Two governed datapacks, 19 live MCP tools, and SQL inside the context.</h2>
         <p class="lead">
-          1,759 routine events remain strictly in PostgreSQL. Only 19 risk signals enter Meko, keeping retrieval sharp and audit traces isolated from policy knowledge.
+          1,759 routine events remain strictly in PostgreSQL. Only 60 risk signals enter Meko Cloud, keeping retrieval at 91% and 100% relevance while isolating audit traces from policy knowledge.
         </p>
       </div>
 
@@ -1033,7 +1033,7 @@
           <text x="32" y="308" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="21" font-weight="700">Relational SQL Truth</text>
           <text x="32" y="338" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="13.5">accounts / devices / events</text>
           <text x="32" y="362" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="13.5">ASN bursts, mule IBAN joins</text>
-          <text x="32" y="386" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="13.5">98.9% noise stays in SQL</text>
+          <text x="32" y="386" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="13.5">96.7% noise stays in SQL</text>
 
           <!-- Box 3: 5 Agents -->
           <rect x="348" y="42" width="398" height="358" rx="8" fill="#22272E" stroke="#5C6773" stroke-width="1.5"/>
@@ -1052,16 +1052,16 @@
           <!-- Box 4: Datapack 1 -->
           <rect x="802" y="36" width="474" height="162" rx="8" fill="#191D22" stroke="#F2B44D" stroke-width="1.8"/>
           <text x="826" y="72" fill="#F2B44D" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">DATAPACK 1 / crosstrail-raw-signals</text>
-          <text x="826" y="106" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="20.5" font-weight="700">Ephemeral Signals &amp; Turns (98% saved)</text>
-          <text x="826" y="136" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">memory_add (19 signals, score &gt;= 20)</text>
+          <text x="826" y="106" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="20.5" font-weight="700">Ephemeral Signals (90.2% saved, 91% rel.)</text>
+          <text x="826" y="136" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">memory_add (60 signals, score &gt;= 20)</text>
           <text x="826" y="160" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">conversation_add_message (seed idempotency)</text>
           <text x="826" y="184" fill="#F2B44D" font-family="IBM Plex Mono, monospace" font-size="14.5">force_source: "memory", filters: account_id</text>
 
           <!-- Box 5: Datapack 2 -->
           <rect x="802" y="232" width="474" height="172" rx="8" fill="#191D22" stroke="#F06A64" stroke-width="1.8"/>
-          <text x="826" y="268" fill="#F06A64" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">DATAPACK 2 / crosstrail-confirmed-intel</text>
-          <text x="826" y="302" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="20.5" font-weight="700">Playbooks, TTPs &amp; Dossiers (90% saved)</text>
-          <text x="826" y="332" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">4 KB playbooks (16 chunks), 6 promoted TTPs</text>
+          <text x="826" y="268" fill="#F06A64" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">DATAPACK 2 / confirmed-intel</text>
+          <text x="826" y="302" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="20.5" font-weight="700">Playbooks &amp; TTPs (88.3% saved, 100% rel.)</text>
+          <text x="826" y="332" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">4 S3 KB playbooks, 6 promoted TTPs</text>
           <text x="826" y="356" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">12 SHA-256 artifacts (artifact_put / get)</text>
           <text x="826" y="380" fill="#F06A64" font-family="IBM Plex Mono, monospace" font-size="14.5">conversation_search_opt_out: true</text>
 
@@ -1069,14 +1069,14 @@
           <rect x="1334" y="42" width="332" height="358" rx="8" fill="#22272E" stroke="#5ED39F" stroke-width="1.5"/>
           <text x="1358" y="78" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700">LIVE LLM + AUDIT OUTPUT</text>
           <text x="1358" y="116" fill="#F2F1EC" font-family="IBM Plex Sans, sans-serif" font-size="22" font-weight="700">Gemini 3.1 Flash Lite</text>
-          <text x="1358" y="150" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">18/18 structured JSON</text>
-          <text x="1358" y="176" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">turn adjudications</text>
-          <text x="1358" y="218" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">12/12 plain-English</text>
-          <text x="1358" y="244" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">two-minute audit narratives</text>
+          <text x="1358" y="150" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">13 structured JSON</text>
+          <text x="1358" y="176" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">turn adjudications (90.8% saved)</text>
+          <text x="1358" y="218" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">12 plain-English audit</text>
+          <text x="1358" y="244" fill="#B4BBC3" font-family="IBM Plex Sans, sans-serif" font-size="18">narratives + 25 token traces</text>
           <rect x="1358" y="274" width="284" height="104" rx="4" fill="#191D22" stroke="#5C6773"/>
-          <text x="1374" y="306" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="15.5" font-weight="700">169 MCP Calls / 0 Failed</text>
-          <text x="1374" y="334" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="14.5">16 Meko tools exercised</text>
-          <text x="1374" y="360" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">Streamable HTTP /mcp</text>
+          <text x="1374" y="306" fill="#5ED39F" font-family="IBM Plex Mono, monospace" font-size="15.5" font-weight="700">181 MCP Calls / 0 Failed</text>
+          <text x="1374" y="334" fill="#F2F1EC" font-family="IBM Plex Mono, monospace" font-size="14.5">19 Meko tools exercised</text>
+          <text x="1374" y="360" fill="#B4BBC3" font-family="IBM Plex Mono, monospace" font-size="14.5">Meko Cloud MCP 3.2.4</text>
 
           <!-- Arrows -->
           <line x1="155" y1="186" x2="155" y2="236" stroke="#5ED39F" stroke-width="2.5" marker-end="url(#arrow-green)"/>
@@ -1137,7 +1137,7 @@
           <span class="status-tag tag-block">Cross-Account Recall #1</span>
           <h3>ATK-01 (ACC-104) -&gt; ATK-02 (ACC-119)</h3>
           <p>
-            ATK-01 (Warsaw proxy + roaming SIM 2FA downgrade) is blocked at Step 3 and promoted. When ACC-119 sees a paraphrased Prague eSIM MFA switch, Gemini reads the promoted learning and blocks at Step 2, two steps before a $24,900 wire.
+            ATK-01 (Warsaw proxy + unseen headless Linux device) is blocked at Step 2 and promoted. When ACC-119 sees a paraphrased Prague eSIM MFA switch, Gemini reads the promoted learning and blocks at Step 2, two steps before a $24,900 wire.
           </p>
         </div>
 
@@ -1335,14 +1335,14 @@
   <section class="slide" id="slide-8" aria-label="Slide 8: Engineering Audit from v1 to v2">
     <header class="slide-top">
       <span class="wordmark">CrossTrail</span>
-      <span class="slide-meta">08 / Engineering Discipline: Audited v1 Baseline vs Final v2 Release</span>
+      <span class="slide-meta">08 / Engineering Discipline: Audited v1 Baseline vs Final v3 Meko Cloud Release</span>
     </header>
 
     <div class="main-body" style="gap: 24px;">
       <div>
-        <h2>Self-audited code, telemetry, and retrieval quality before submission.</h2>
+        <h2>Self-audited code, telemetry, and retrieval quality on Meko Cloud.</h2>
         <p class="lead">
-          After the first working build, we audited Meko's own metrics and source code, eliminated five technical gaps, and locked every invariant behind automated tests.
+          Across two telemetry and code audits, we migrated live to Meko Cloud 3.2.4, lifted context relevance from 33% / 23% to 91% / 100%, and locked every invariant behind automated tests.
         </p>
       </div>
 
@@ -1350,8 +1350,8 @@
         <thead>
           <tr>
             <th>Engineering Dimension</th>
-            <th>Initial v1 Baseline</th>
-            <th>Final v2 Submission</th>
+            <th>Initial v1 / v2 Baseline</th>
+            <th>Final v3 Meko Cloud Release</th>
             <th>Measured Gain</th>
           </tr>
         </thead>
@@ -1359,8 +1359,8 @@
           <tr>
             <td><strong>Meko search token efficiency</strong></td>
             <td>109,600 tokens sent (83.6% saved; broad auto queries, limit 8-10)</td>
-            <td><strong>25,000 tokens sent (92.8% saved)</strong> via force_source, account_id filters, limit 3, benign KB gating</td>
-            <td class="num good">-77.2% tokens sent</td>
+            <td><strong>39,600 tokens sent (89.4% saved on Meko Cloud; 92.8% Local)</strong> via force_source, account_id filters, limit 1-2, benign KB gating</td>
+            <td class="num good">~90% saved</td>
           </tr>
           <tr>
             <td><strong>Context relevance (Meko Self-Learning)</strong></td>
@@ -1377,8 +1377,8 @@
           <tr>
             <td><strong>Zero shortcuts in src/agents.js</strong></td>
             <td>Hardcoded BEN-04 branch, campaign regexes, local pre-crash array read</td>
-            <td>Pure behavioral rules, LLM/semantic TTP recall, ATK-08 parsed strictly from conversation_get</td>
-            <td class="num good">16/16 checks PASS</td>
+            <td>Pure behavioral rules, LLM/semantic TTP recall, ATK-08 parsed strictly from Meko Cloud conversation_get</td>
+            <td class="num good">0 duplicates</td>
           </tr>
           <tr>
             <td><strong>Design, portability &amp; QA</strong></td>
@@ -1422,7 +1422,7 @@ npm run benchmark
 <span class="cmd-comment"># Optional live Gemini turn adjudications (30 calls):</span>
 GEMINI_API_KEY="your-key" npm run benchmark:live
 
-<span class="cmd-comment"># 4. Run automated test suite + 16 ContextCon checks</span>
+<span class="cmd-comment"># 4. Run automated test suite + 17 ContextCon checks</span>
 npm test &amp;&amp; npm run verify
 
 <span class="cmd-comment"># 5. Open live interactive workbench (http://127.0.0.1:4321)</span>
@@ -1440,9 +1440,9 @@ npm start</div>
             <p>Full Node.js + PostgreSQL 16 + Meko MCP source, 4 fraud playbooks, tests, and DESIGN.md.</p>
           </div>
           <div class="url-item">
-            <span>Narrated Walkthrough Video (3m 04s)</span>
-            <strong>https://youtu.be/U9GwgZUBwRg</strong>
-            <p>1080p walkthrough with English captions covering ATK-02 recall, 92.8% token savings, and ATK-08 crash recovery.</p>
+            <span>Narrated Walkthrough Video (3m 47s)</span>
+            <strong>https://youtu.be/vMGcKiske9E</strong>
+            <p>1080p 30fps walkthrough with English captions covering Meko Cloud 3.2.4 (91%/100% relevance), ATK-02 recall, SQL mule-ring joins, and ATK-08 crash recovery.</p>
           </div>
         </div>
       </div>

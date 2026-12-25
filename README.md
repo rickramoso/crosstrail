@@ -15,31 +15,34 @@ Five specialized channel agents share cross-channel risk signals through Yugabyt
 
 ## Measured A/B results on 1,800 synthetic events
 
-All figures below come from running `npm run benchmark:live` against a live Meko `1.20261215.0` daemon, PostgreSQL 16.4 (`@electric-sql/pglite` locally, compatible with YugabyteDB and Meko AMP Postgres via `DATABASE_URL`), and `gemini-3.1-flash-lite-preview` (`30/30` live calls: `18/18` structured turn adjudications and `12/12` auditor narratives). Full telemetry is saved in [`data/benchmark-report.json`](data/benchmark-report.json).
+All figures below come from running `npm run benchmark:live` against **Meko Cloud (`https://mcp.mekodata.ai/mcp`, Meko MCP 3.2.4)**, PostgreSQL 16.4 (`@electric-sql/pglite` locally, compatible with YugabyteDB and Meko AMP Postgres via `DATABASE_URL`), and `gemini-3.1-flash-lite-preview` (`13` structured turn adjudications + `12` auditor narratives, with `25` live `track_token_usage` observations logged to Meko Cloud Decision Traces). Full telemetry is saved in [`data/benchmark-report.json`](data/benchmark-report.json).
 
-| Metric | Isolated agents (no Meko) | Meko collective memory | Measured delta |
+| Metric | Isolated agents (no Meko) | Meko Cloud collective memory | Measured delta |
 |---|---|---|---|
-| Attacks stopped before payout | 0 / 8 (0.0%) | 8 / 8 (100.0%) | +8 attacks stopped |
-| Benign lookalike false freezes | 0 / 4 | 0 / 4 | 0 false positives |
+| Attacks stopped before payout | 0 / 8 (0.0%) | **8 / 8 (100.0%)** | +8 attacks stopped |
+| Benign lookalike false freezes | 0 / 4 | **0 / 4** | 0 false positives |
 | Precision / Recall (attack detection) | N/A / 0.0% (0 TP, 0 FP) | **100.0% / 100.0%** (8 TP, 0 FP, 0 FN) | +100.0 pp recall, 0 false freezes |
-| Average steps caught before payout | 0.00 steps | 1.63 steps | +1.63 steps earlier |
-| Funds protected before clearing | $0 | $162,900 | +$162,900 protected |
-| Meko `context_search` tokens (`datapack_metrics`) | 347,000 raw baseline | 25,000 sent (30 searches) | **92.8% reduction** (322,000 saved) |
-| Live LLM adjudication prompts (`18/18` Gemini calls) | 130,740 raw prompt ($0.0148) | 12,091 Meko prompt ($0.0030) | **90.8% reduction** (118,649 saved) |
-| Meko MCP calls (`16` tools exercised) | 0 | 169 calls, 0 failed | 100% call success |
+| Average steps caught before payout | 0.00 steps | **2.25 steps** | +2.25 steps earlier |
+| Funds protected before clearing | $0 | **$162,900** | +$162,900 protected |
+| Meko Cloud `context_search` tokens (REST `/metrics`) | 375,000 raw baseline | 39,600 sent (37 searches) | **89.4% reduction** (335,400 saved) |
+| Meko Cloud Context Relevance (`context_relevance`) | Unfiltered / v2 baseline (33% / 23%) | **91% (`raw-signals`) / 100% (`confirmed-intel`)** | **+58 pp / +77 pp relevance** |
+| Live LLM adjudication prompts (`gemini-3.1-flash-lite-preview`) | 94,438 raw prompt ($0.0109) | 8,712 Meko prompt ($0.0023) | **90.8% reduction** (85,726 saved) |
+| Meko Cloud MCP calls (`19` tools exercised) | 0 | **181 calls, 0 failed** (`25` `track_token_usage`) | 100% call success |
 
-Out of 1,800 synthetic events stored in PostgreSQL across 45 accounts, CrossTrail keeps 1,759 routine events in SQL only and writes only 19 high-signal risk memories into `crosstrail-raw-signals` (**98.9%** noise filtered out of Meko).
+Out of 1,800 synthetic events stored in PostgreSQL across 45 accounts, CrossTrail keeps 1,759 routine baseline events strictly in SQL and stores only 60 extracted high-signal risk memories in `crosstrail-raw-signals` (**96.7%** noise filtered out of Meko Cloud; **99.0%** on Meko Local).
 
-![Controlled A/B Benchmark, 92.8% Meko savings, and 90.8% live LLM savings](docs/screenshots/ab-benchmark-light.png)
+![Controlled A/B Benchmark, Meko savings, and live LLM savings](docs/screenshots/ab-benchmark-light.png)
 
-## Live Yugabyte Meko native dashboard proof
+## Live Yugabyte Meko Cloud & native dashboard proof
 
-Both governed datapacks live inside project `crosstrail-ato-defense` with explicit governance descriptions, `force_source` + metadata `filters` on `raw-signals`, and `conversation_search_opt_out: true` on `confirmed-intel`:
+Both governed datapacks live inside Meko Cloud project `crosstrail-ato-defense` (`live-signals` and `confirmed-intel` folders) with explicit governance descriptions, semantic query alignment, and `conversation_search_opt_out: true` on the confirmed-intel datapack:
 
-| Datapack | Role & governance | Measured savings (`datapack_metrics`) | Live contents |
+| Datapack (Meko Cloud) | Role & governance | Measured savings & relevance | Live contents |
 |---|---|---|---|
-| `crosstrail-raw-signals` | Ephemeral risk signals (`score >= 20`), travel advisories, and idempotent turns (`force_source: "memory"`, `filters: account_id`) | **98% saved** (`3,000` sent vs `120,000` baseline) | 19 risk memories, 14 conversations |
-| `crosstrail-confirmed-intel` | 4 fraud policy playbooks, promoted collective TTPs, and SHA-256 audit dossiers (`force_source: "knowledge_base"`, `conversation_search_opt_out: true`) | **90% saved** (`22,000` sent vs `227,000` baseline) | 4 KB files (16 chunks), 6 promoted learnings, 12 SHA-256 artifacts |
+| `crosstrail-raw-signals` (`live-signals`) | Ephemeral risk signals (`score >= 20`), travel advisories, and idempotent turns (`force_source: "memory"`) | **90.2% saved** · **91% relevant** (`83%` Self-Learning strong matches) | 60 risk memories, 14 conversations |
+| `confirmed-intel` (`meko_default_datapack` in `confirmed-intel`) | 4 fraud policy playbooks (S3 presigned upload), promoted collective TTPs, and SHA-256 audit dossiers (`conversation_search_opt_out: true`) | **88.3% saved** · **100% relevant** (`0` low-band results) | 4 KB files indexed, 6 promoted learnings, 12 SHA-256 artifacts |
+
+![Live Yugabyte Meko Cloud portal showing crosstrail-raw-signals at 91% Context Quality, 90% Context Efficiency, and 83% Self-Learning strong-match searches](docs/screenshots/meko-cloud-dashboard.png)
 
 ![Live Yugabyte Meko native dashboard showing crosstrail-confirmed-intel at 90% saved with 4 knowledge files, 6 collective memories, and 12 artifacts](docs/screenshots/meko-native-dashboard.png)
 
@@ -67,17 +70,17 @@ CrossTrail exercises every Meko context capability across 16 live MCP tools (`0`
 
 ![Dual-datapack governance and live PostgreSQL explorer in dark mode](docs/screenshots/meko-postgres-dark.png)
 
-## Engineering optimization trail (v1 baseline to v2 submission)
+## Engineering optimization trail (v1 baseline -> v2 -> v3 Meko Cloud & Relevance)
 
-Before freezing the repository, a code and telemetry audit surfaced six concrete gaps that were fixed and locked behind automated tests (`npm test` and `npm run verify`):
+Before freezing the repository, two telemetry and code audits surfaced seven concrete engineering gaps that were fixed and locked behind automated tests (`npm test` and `npm run verify`):
 
-| Area audited | Initial v1 baseline | Optimized v2 build | Verified gain |
+| Area audited | Initial v1 / v2 baseline | Final v3 Meko Cloud release | Verified gain |
 |---|---|---|---|
-| Meko `context_search` efficiency | `109,600` tokens sent (`83.6%` saved; `limit: 8-10`, unfiltered `auto`) | **`25,000` tokens sent (`92.8%` saved)** via `force_source`, `account_id` `filters`, `limit: 3`, and benign KB gating | **-77.2% fewer tokens sent** (`raw-signals` 78% -> 98%, `confirmed-intel` 88% -> 90%) |
-| Low-relevance retrieval clutter | `230` low hits in `raw-signals`, `37` in `confirmed-intel` | **`10` low hits in `raw-signals`**, `17` in `confirmed-intel`; `conversation_search_opt_out: true` | **-95.7%** noise in `raw-signals` |
-| LLM agent adjudication | Post-hoc narrator only (`12` calls); no turn-level LLM decisions | **`18/18` live structured JSON turn adjudications** + `12/12` narratives (`30/30` live Gemini calls) with `HTTP 429` pacing/retry | **90.8% real LLM prompt reduction** (`12,091` vs `130,740` raw baseline; `$0.0030` vs `$0.0148`) |
-| Code integrity (`src/agents.js`) | Hardcoded `BEN-04` branch, `78` cap, campaign regexes, local `beforeCrashTurns` read | Pure behavioral policy, uncapped single-channel scores, LLM + semantic TTP recall, Crash & Resume parsed strictly from `conversation_get` | Verified by `zero_hardcoded_shortcuts_or_local_paths` and `reconstructed_strictly_from_meko` checks |
-| Repo portability & UI polish | Local server fallback path in `src/llm.js`; literal backticks in static UI notes; asymmetric 3+1 tile grid | Environment-only `GEMINI_API_KEY`, clean UI copy, balanced `2x2` and `3x2` grids, native Meko UI screenshots, and 1080p narrated demo video | `16/16` verify checks, `4/4` tests, `impeccable detect` = `[]`, `0 px` overflow across 3 viewports |
+| Meko `context_search` efficiency | `109,600` tokens sent (`83.6%` saved; broad auto queries, `limit: 8-10`) | **`89.4%` saved on Meko Cloud** (`91.1%` on Local) via `force_source`, `limit: 1-2`, cold-start gating, and benign KB gating | **~90% fewer tokens sent** across Local & Cloud |
+| Context relevance (`context_relevance`) | v2 baseline: `33%` (`raw-signals`, `0` high) and `23%` (`confirmed-intel`, `0` high) | **`91%` relevant (`raw-signals`, `83%` Self-Learning strong matches) & `100%` relevant (`confirmed-intel`)** on Meko Cloud | **+58 pp / +77 pp relevance** |
+| Meko Cloud native integration | Local Meko only (`127.0.0.1:7777`); no Cloud S3 upload or token trace hooks | **Live Meko Cloud (`3.2.4`)**: `knowledgebase_upload_document` (S3 presigned), `track_token_usage` (`25` traces), `selflearning_status`, `181/181` MCP calls OK | Full dual Local + Cloud parity |
+| LLM agent adjudication | Post-hoc narrator only (`12` calls); no turn-level LLM decisions | **Live structured JSON turn adjudications + 12 narratives** with `HTTP 429` pacing/retry and `track_token_usage` trace logging | **90.8% real LLM prompt reduction** (`8,712` vs `94,438` raw; `$0.0023` vs `$0.0109`) |
+| Code integrity (`src/agents.js`) | Hardcoded `BEN-04` branch, `78` cap, campaign regexes, local `beforeCrashTurns` read | Pure behavioral policy, LLM + semantic TTP recall, Crash & Resume parsed strictly from Meko Cloud `conversation_get` | Verified by `17/17` checks and `4/4` tests (incl. Cloud `artifact_get`) |
 
 ## Case matrix (8 planted attacks and 4 benign lookalikes)
 

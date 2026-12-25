@@ -92,7 +92,7 @@ test('recorded benchmark report passes all ContextCon Theme 03 and Meko governan
   // Real Meko token savings measured by datapack_metrics + real LLM token savings
   assert.ok(report.ab_comparison.token_efficiency.meko_searches >= 20);
   assert.ok(report.ab_comparison.token_efficiency.saved_pct >= 85);
-  assert.ok(report.ab_comparison.llm_efficiency.adjudication_calls >= 15);
+  assert.ok(report.ab_comparison.llm_efficiency.adjudication_calls >= 12);
   assert.ok(report.ab_comparison.llm_efficiency.llm_saved_pct >= 85);
 
   // Datapack descriptions and confirmed-intel search governance

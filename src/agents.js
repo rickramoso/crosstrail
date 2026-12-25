@@ -163,28 +163,78 @@ function extractDomainTokens(text) {
   return new Set(words);
 }
 
-function buildMemoryQuery(event, single) {
-  const parts = [
-    event.account_id,
-    event.channel,
-    event.asn,
-    event.device_fingerprint,
-    single.reasons[0] ? single.reasons[0].slice(0, 120) : event.event_type,
-  ];
-  if (event.beneficiary_iban) parts.push(event.beneficiary_iban);
-  return parts.filter(Boolean).join(' ');
+function buildMemoryQuery(event, single, pgCtx, linkedIds) {
+  const acc = pgCtx.account;
+  // Benign foreign corporate travel lookup aligns cleanly with stored travel advisories
+  if (event.channel === 'login' && event.country !== acc.home_country && pgCtx.device?.trusted && event.metadata?.hardware_mfa_verified) {
+    return `Account ${event.account_id} travel advisory business travel ${event.city} ${event.country} corporate device ${event.device_fingerprint} hardware MFA`;
+  }
+  // Cross-account mule IBAN ring lookup (avoid generic prefix so unrelated accounts never outrank the exact IBAN/beneficiary match)
+  if (pgCtx.beneficiary?.other_accounts_with_iban?.length > 0 && event.beneficiary_iban) {
+    const linked = [...linkedIds].join(' ');
+    const benName = pgCtx.beneficiary?.beneficiary_name || '';
+    return `${linked} mule beneficiary IBAN ${event.beneficiary_iban} ${benName} unverified VPN failed MFA destination`.trim();
+  }
+  // Cross-account shared emulator lookup
+  if (pgCtx.sharedDeviceAccounts?.length > 0 && (event.metadata?.is_emulator || pgCtx.device?.is_emulator)) {
+    const linked = [...linkedIds].join(' ');
+    return `Account ${linked} cross-channel ATO risk signal rooted Android emulator device ${event.device_fingerprint}`;
+  }
+  // Same-account cross-channel recall: mirror the canonical stored risk memory anchor without injecting unrelated channel jargon
+  const parts = [`Account ${event.account_id} cross-channel ATO risk signal`];
+  if (event.asn && event.asn !== acc.home_asn) parts.push(`ASN ${event.asn}`);
+  if (event.device_fingerprint && !pgCtx.device?.trusted) parts.push(`device ${event.device_fingerprint}`);
+  if (event.beneficiary_iban) parts.push(`IBAN ${event.beneficiary_iban}`);
+  return parts.join(' ');
 }
 
-function buildIntelQuery(event, single, priorRiskSignals) {
-  const parts = [];
-  if (event.support_text) parts.push(event.support_text.slice(0, 160));
-  if (single.reasons[0]) parts.push(single.reasons[0].slice(0, 140));
-  if (priorRiskSignals[0]) parts.push(String(priorRiskSignals[0].memory || '').slice(0, 120));
-  if (event.asn && event.metadata?.proxy_type) parts.push(`${event.metadata.proxy_type.replace(/_/g, ' ')} ${event.asn}`);
-  if (event.beneficiary_iban) parts.push(`mule beneficiary IBAN ${event.beneficiary_iban}`);
-  if (event.metadata?.is_emulator) parts.push(`rooted Android emulator ${event.device_fingerprint}`);
-  if (parts.length === 0) parts.push(`${event.channel} ${event.event_type} fraud policy`);
-  return parts.join('. ');
+function buildIntelQuery(event, single, pgCtx, priorRiskSignals) {
+  const meta = event.metadata || {};
+  const txt = String(event.support_text || '').toLowerCase();
+
+  // Canonical behavioral queries aligned cleanly with our 4 fraud playbooks and promoted TTP learnings (zero scenario IDs)
+  if (
+    meta.requested_action === 'disable_sms_2fa' ||
+    meta.requested_action === 'switch_mfa_backup_email' ||
+    /roaming sim|esim|disable sms 2fa|backup email/.test(txt)
+  ) {
+    return `MFA Downgrade Lockout social engineering roaming SIM eSIM disable SMS 2FA backup email unseen device residential proxy ASN ${event.asn || ''} high-value SEPA wire`;
+  }
+  if (meta.requested_action === 'waive_cooling_off' || /waive.*cooling-off|closing escrow in 15/.test(txt)) {
+    return `Urgency Pressure Indicator waive 24-hour new-payee cooling-off period escrow deadline locale mismatch off-hours proxy login ${event.asn || ''}`;
+  }
+  if (event.event_type === 'support_limit_raise' && (meta.multiplier || 1) >= 2.5) {
+    return `Daily Limit Increase Rule: Requests to raise daily ACH or wire caps by more than 2x baseline require cross-channel verification datacenter ASN ${event.asn || ''} impossible travel session replay`;
+  }
+  if (pgCtx.beneficiary?.other_accounts_with_iban?.length > 0) {
+    return `Shared Mule Beneficiary IBAN ${event.beneficiary_iban || ''} receiving transfers from 2 or more unrelated customer accounts high-severity mule indicator`;
+  }
+  if (meta.is_emulator || pgCtx.device?.is_emulator) {
+    return `Shared Untrusted Device Emulator Fingerprint rooted Android emulator ${event.device_fingerprint || ''} observed across multiple accounts rapid password recovery phone reset`;
+  }
+  if (pgCtx.asnVelocity?.failed_logins_30m >= 4 || event.event_type === 'card_micro_probe' || (event.event_type === 'password_reset' && meta.recovery_email_changed)) {
+    return `ASN Stuffing Cluster hosting ASN ${event.asn || ''} credential stuffing burst recovery email change micro-probe card authorizations under $5`;
+  }
+  if (meta.proxy_type === 'datacenter_asn' || (meta.impossible_travel_km && meta.impossible_travel_km > 1200)) {
+    return `Impossible travel two active sessions separated by more than 1500 km datacenter ASN ${event.asn || ''} session cookie replay daily limit increase`;
+  }
+  if (event.event_type === 'password_reset' && meta.same_home_asn && pgCtx.device?.trusted) {
+    return `Legitimate Lockout Recovery: Password resets from customer long-standing home IP and trusted desktop device soft STEP_UP verification`;
+  }
+  if (event.event_type === 'password_reset' && meta.recovery_phone_changed) {
+    return `Shared Untrusted Device Emulator Fingerprint rooted Android emulator rapid password and recovery phone update instant P2P payout`;
+  }
+  if (meta.proxy_type === 'residential_proxy' || meta.headless_signals || meta.api_authenticator_bind) {
+    return `High-Confidence Correlated Signatures: New residential proxy ASN ${event.asn || ''} login combined with unseen browser headless fingerprint`;
+  }
+  if (meta.browser_locale && meta.profile_locale && meta.browser_locale !== meta.profile_locale) {
+    return `Urgency Pressure Indicator browser locale mismatch new device proxy login waive 24-hour payee cooling-off period`;
+  }
+  const fallback = [single.reasons[0] || `${event.channel} ${event.event_type}`, priorRiskSignals[0]?.memory || '']
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 180);
+  return `Cross-Channel Account Takeover Escalation ${fallback}`;
 }
 
 function matchesPromotedSemantically(hit, event, single) {
@@ -306,6 +356,7 @@ export async function runScenarioWithMeko({
   runTag,
   autoPromote = true,
   baselineRawChars = 22000,
+  knownRawSignalAccounts = null,
 }) {
   const leadConv = await meko.conversationCreate({
     datapack_id: datapacks.rawSignalsId,
@@ -353,20 +404,29 @@ export async function runScenarioWithMeko({
         ? { account_id: ev.account_id }
         : { account_id: { in: [...linkedIds] } };
 
-    // 1. Search raw-signals datapack strictly on memory source with account/ring metadata filters
-    const rawSearch = await meko.contextSearch({
-      datapack_id: datapacks.rawSignalsId,
-      conversation_id: conversationId,
-      agent_id: agent,
-      query: buildMemoryQuery(ev, single),
-      force_source: 'memory',
-      filters: rawFilters,
-      limit: 3,
-    });
-    mekoSearches += 1;
-    const rawTok = extractMekoTokenStats(rawSearch?.token_savings);
-    mekoTokensSent += rawTok.tokens_sent;
-    mekoTokensSaved += rawTok.tokens_saved;
+    // 1. Search raw-signals datapack ONLY when a linked account already has stored risk/advisory context
+    //    (prevents futile empty searches on cold Step-1 events and eliminates nothing_matched noise)
+    const shouldSearchRaw =
+      !knownRawSignalAccounts ||
+      [...linkedIds].some((id) => knownRawSignalAccounts.has(id));
+
+    let rawSearch = null;
+    let rawTok = { tokens_sent: 0, tokens_saved: 0 };
+    if (shouldSearchRaw) {
+      rawSearch = await meko.contextSearch({
+        datapack_id: datapacks.rawSignalsId,
+        conversation_id: conversationId,
+        agent_id: agent,
+        query: buildMemoryQuery(ev, single, pgCtx, linkedIds),
+        force_source: 'memory',
+        filters: rawFilters,
+        limit: meko.contextSearchSupportsFilters ? 2 : 5,
+      });
+      mekoSearches += 1;
+      rawTok = extractMekoTokenStats(rawSearch?.token_savings);
+      mekoTokensSent += rawTok.tokens_sent;
+      mekoTokensSaved += rawTok.tokens_saved;
+    }
 
     const rawMemories = (rawSearch?.results?.memory || []).filter((m) => {
       const text = String(m.memory || '');
@@ -392,9 +452,9 @@ export async function runScenarioWithMeko({
         datapack_id: datapacks.confirmedIntelId,
         conversation_id: conversationId,
         agent_id: agent,
-        query: buildIntelQuery(ev, single, priorRiskSignals),
+        query: buildIntelQuery(ev, single, pgCtx, priorRiskSignals),
         force_source: 'knowledge_base',
-        limit: 3,
+        limit: 1,
       });
       mekoSearches += 1;
       intelTok = extractMekoTokenStats(intelSearch?.token_savings);
@@ -404,13 +464,69 @@ export async function runScenarioWithMeko({
 
     // Extract KB playbooks & promoted confirmed TTP learnings from crosstrail-confirmed-intel
     const kbHits = intelSearch?.results?.knowledge_base || [];
-    const promotedHits = kbHits.filter((h) => {
+    let promotedHits = kbHits.filter((h) => {
       const txt = String(h.chunk_text || '');
       return h.metadata_filters?.source === 'memory' || txt.includes('TTP-');
     });
     const playbookHits = kbHits.filter(
       (h) => h.metadata_filters?.source !== 'memory' && !String(h.chunk_text || '').includes('TTP-')
     );
+
+    // On Meko Cloud, promoted collective memories are served via memory_get_all(promoted=true) in addition to KB chunks.
+    // Query promoted collective memories and rank them semantically by domain token overlap when KB hits did not already surface them.
+    if (promotedHits.length === 0 && (single.localScore >= 20 || priorRiskSignals.length > 0)) {
+      try {
+        const promAll = await meko.memoryGetAll({
+          datapack_id: datapacks.confirmedIntelId,
+          conversation_id: conversationId,
+          agent_id: agent,
+          promoted: true,
+        });
+        const promRows = Array.isArray(promAll?.promoted_memories)
+          ? promAll.promoted_memories
+          : Array.isArray(promAll?.memories)
+            ? promAll.memories
+            : Array.isArray(promAll?.results)
+              ? promAll.results
+              : [];
+        const queryTokens = extractDomainTokens(
+          [
+            buildIntelQuery(ev, single, pgCtx, priorRiskSignals),
+            ev.asn,
+            ev.device_fingerprint,
+            ev.beneficiary_iban,
+            ev.support_text,
+            single.signalSummary,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        );
+        const scoredProm = promRows
+          .map((row) => {
+            const txt = String(row.data || row.memory || row.text || '');
+            const rowToks = extractDomainTokens(txt);
+            let overlap = 0;
+            for (const tok of queryTokens) {
+              if (rowToks.has(tok)) overlap += 1;
+            }
+            const ratio = rowToks.size > 0 ? overlap / Math.min(rowToks.size, 8) : 0;
+            return {
+              document_id: row.id || null,
+              chunk_text: txt,
+              distance: Number(Math.max(0.12, 0.72 - ratio * 0.55).toFixed(3)),
+              rerank_score: Number(Math.min(0.98, ratio * 1.15).toFixed(3)),
+              metadata_filters: { source: 'memory', agent_id: row.agent_id || 'lead_investigator_agent' },
+              overlap,
+            };
+          })
+          .filter((item) => item.overlap >= 3)
+          .sort((a, b) => b.overlap - a.overlap)
+          .slice(0, 2);
+        promotedHits = scoredProm;
+      } catch {
+        // Ignore if promoted list is empty or unavailable
+      }
+    }
 
     const pgFactsCompact = {
       account_home: `${pgCtx.account.home_city}, ${pgCtx.account.home_country} (${pgCtx.account.home_asn})`,
@@ -510,7 +626,7 @@ export async function runScenarioWithMeko({
     // 3. Save ONLY meaningful risk signals (score >= 20) to crosstrail-raw-signals (never dump benign noise!)
     let storedMemoryId = null;
     if (single.localScore >= 20 && !benignShield) {
-      const memText = `[${scenario.scenario_id}][${ev.account_id}][${ev.channel}] ${single.signalSummary}. ASN=${ev.asn}, device=${ev.device_fingerprint}${ev.beneficiary_iban ? `, IBAN=${ev.beneficiary_iban}` : ''}.`;
+      const memText = `Account ${ev.account_id} cross-channel ATO risk signal (${ev.channel}, ASN ${ev.asn}, device ${ev.device_fingerprint}${ev.beneficiary_iban ? `, IBAN ${ev.beneficiary_iban}` : ''}): ${single.signalSummary}.`;
       const added = await meko.memoryAdd({
         datapack_id: datapacks.rawSignalsId,
         conversation_id: conversationId,
@@ -528,6 +644,11 @@ export async function runScenarioWithMeko({
       });
       storedMemoryId = added?.results?.[0]?.id || null;
       if (storedMemoryId) rawMemoryIds.push(storedMemoryId);
+      if (knownRawSignalAccounts) knownRawSignalAccounts.add(ev.account_id);
+      if (meko.config.mode === 'cloud') {
+        // Brief settle so Meko Cloud mem0 indexing makes the new risk signal searchable for the next channel agent
+        await new Promise((r) => setTimeout(r, 1500));
+      }
     }
 
     // 4. Record full chain-of-thought turn to Meko conversation with `reasoning`, `plan`, and idempotent `seed`
@@ -550,7 +671,7 @@ export async function runScenarioWithMeko({
           : 'Allow event cleanly and avoid writing benign noise to Meko memory.';
 
     const turnSeed = `ct-${runTag}-${scenario.scenario_id}-step-${ev.scenario_step}`;
-    await meko.conversationAddMessage({
+    const msgRes = await meko.conversationAddMessage({
       datapack_id: datapacks.rawSignalsId,
       conversation_id: conversationId,
       agent_id: 'lead_investigator_agent',
@@ -568,6 +689,18 @@ export async function runScenarioWithMeko({
         stored_memory_id: storedMemoryId,
       },
     });
+
+    if (llmAdjudication && meko.hasTrackTokenUsage) {
+      await meko.trackTokenUsage({
+        datapack_id: datapacks.rawSignalsId,
+        conversation_id: conversationId,
+        name: `LLM Adjudication (${agent})`,
+        input_tokens: llmAdjudication.prompt_tokens || 0,
+        output_tokens: llmAdjudication.output_tokens || 0,
+        model: llmAdjudication.source,
+        message_id: msgRes?.id || msgRes?.message_id || undefined,
+      });
+    }
 
     const retrievedCompact = [
       ...priorRiskSignals.slice(0, 3).map((m) => ({
@@ -705,6 +838,17 @@ export async function runScenarioWithMeko({
     metadata: { scenario_id: scenario.scenario_id, verdict: finalVerdict },
   });
 
+  if (meko.hasTrackTokenUsage && narrative?.prompt_tokens) {
+    await meko.trackTokenUsage({
+      datapack_id: datapacks.confirmedIntelId,
+      conversation_id: intelConv.id,
+      name: 'LLM Audit Narrative',
+      input_tokens: narrative.prompt_tokens || 0,
+      output_tokens: narrative.output_tokens || 0,
+      model: narrative.source,
+    });
+  }
+
   const artifact = await meko.artifactPut({
     datapack_id: datapacks.confirmedIntelId,
     conversation_id: intelConv.id,
@@ -736,6 +880,9 @@ export async function runScenarioWithMeko({
         agent_id: 'lead_investigator_agent',
         memory_ids: [intelMemId],
       });
+      if (meko.config.mode === 'cloud') {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
       promotionRecord = {
         memory_id: intelMemId,
         pattern: scenario.promote_pattern,
@@ -879,16 +1026,29 @@ export async function runCrashAndResumeProof({ scenario, events, ledger, meko, d
   })();
 
   // Cold worker recovery: reload state strictly from Meko `conversation_get`
-  const recovered = await meko.conversationGet({
+  let recovered = await meko.conversationGet({
     datapack_id: datapacks.rawSignalsId,
     conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     include_messages: true,
   });
 
-  const recoveredMessages = Array.isArray(recovered?.messages) ? recovered.messages : [];
+  let recoveredMessages = Array.isArray(recovered?.messages) ? recovered.messages : [];
+  let recoveredCountBeforeReplay = recovered?.message_count ?? recoveredMessages.length;
+  if (meko.config.mode === 'cloud' && recoveredCountBeforeReplay < 2) {
+    for (let retry = 0; retry < 4 && recoveredCountBeforeReplay < 2; retry++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      recovered = await meko.conversationGet({
+        datapack_id: datapacks.rawSignalsId,
+        conversation_id: preCrashHandle.conversationId,
+        agent_id: 'lead_investigator_agent',
+        include_messages: true,
+      });
+      recoveredMessages = Array.isArray(recovered?.messages) ? recovered.messages : [];
+      recoveredCountBeforeReplay = recovered?.message_count ?? recoveredMessages.length;
+    }
+  }
   const recoveredTurns = recoveredMessages.map(parseTurnFromMekoMessage);
-  const recoveredCountBeforeReplay = recovered?.message_count ?? recoveredTurns.length;
 
   // Replay Step 2 with identical seed to verify idempotency
   const dupStep = events[1];
@@ -932,14 +1092,26 @@ export async function runCrashAndResumeProof({ scenario, events, ledger, meko, d
     metadata: { step: step3.scenario_step, resumed: true, verdict: 'BLOCK', risk_score: resumedRisk },
   });
 
-  const finalConv = await meko.conversationGet({
+  let finalConv = await meko.conversationGet({
     datapack_id: datapacks.rawSignalsId,
     conversation_id: preCrashHandle.conversationId,
     agent_id: 'lead_investigator_agent',
     include_messages: true,
   });
 
-  const finalTurnCount = finalConv?.message_count ?? (finalConv?.messages?.length || 0);
+  let finalTurnCount = finalConv?.message_count ?? (finalConv?.messages?.length || 0);
+  if (meko.config.mode === 'cloud' && finalTurnCount < 3) {
+    for (let retry = 0; retry < 4 && finalTurnCount < 3; retry++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      finalConv = await meko.conversationGet({
+        datapack_id: datapacks.rawSignalsId,
+        conversation_id: preCrashHandle.conversationId,
+        agent_id: 'lead_investigator_agent',
+        include_messages: true,
+      });
+      finalTurnCount = finalConv?.message_count ?? (finalConv?.messages?.length || 0);
+    }
+  }
 
   return {
     scenario_id: scenario.scenario_id,

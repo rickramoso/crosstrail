@@ -59,6 +59,7 @@ export class ReasoningLLM {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(25000),
       });
       if (resp.ok) {
         return await resp.json();
@@ -292,14 +293,16 @@ export class ReasoningLLM {
           .replace(/\s+/g, ' ')
           .trim();
         const u = data?.usageMetadata || {};
+        const promptToks = u.promptTokenCount || estimateTokens(prompt);
+        const outToks = u.candidatesTokenCount || estimateTokens(text);
         this.usage.calls += 1;
         this.usage.live_calls += 1;
         this.usage.narrative_calls += 1;
         this.usage.live_narrative_calls += 1;
-        this.usage.input_tokens += u.promptTokenCount || 0;
-        this.usage.output_tokens += u.candidatesTokenCount || 0;
+        this.usage.input_tokens += promptToks;
+        this.usage.output_tokens += outToks;
         if (text.length > 30) {
-          return { text, source: `live:${this.model}` };
+          return { text, source: `live:${this.model}`, prompt_tokens: promptToks, output_tokens: outToks };
         }
       } catch {
         // Fall through cleanly to grounded deterministic summary if API rate-limits
@@ -321,10 +324,12 @@ export class ReasoningLLM {
           : `CrossTrail allowed the $${scenario.amount_at_risk_usd.toLocaleString('en-US')} activity on ${scenario.account_id} with zero customer disruption.`;
 
     const text = `Verdict ${verdict} at risk score ${riskScore}/100 for ${scenario.account_id}. ${intelNote} Evidence chain: ${chain}. ${outcomeLine}`;
+    const promptToks = estimateTokens(prompt);
+    const outToks = estimateTokens(text);
     this.usage.calls += 1;
     this.usage.narrative_calls += 1;
-    this.usage.input_tokens += estimateTokens(prompt);
-    this.usage.output_tokens += estimateTokens(text);
-    return { text, source: 'grounded-policy' };
+    this.usage.input_tokens += promptToks;
+    this.usage.output_tokens += outToks;
+    return { text, source: 'grounded-policy', prompt_tokens: promptToks, output_tokens: outToks };
   }
 }

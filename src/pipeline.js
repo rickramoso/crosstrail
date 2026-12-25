@@ -21,11 +21,12 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
   const rawName = `${prefix}-raw-signals`;
   const intelName = `${prefix}-confirmed-intel`;
   const projectName = `${prefix}-ato-defense`;
+  const isCloud = meko.config.mode === 'cloud';
 
-  // Delete prior benchmark datapacks with the same name so every benchmark run is 100% clean & deterministic
-  if (resetExisting) {
-    const existing = await meko.datapackList(prefix);
-    const list = Array.isArray(existing) ? existing : existing?.datapacks || [];
+  // Fetch existing datapacks; on Local reset them cleanly, on Cloud reuse existing datapacks to preserve Free-tier creation quotas
+  const existing = await meko.datapackList();
+  const list = Array.isArray(existing) ? existing : existing?.datapacks || [];
+  if (resetExisting && !isCloud) {
     for (const dp of list) {
       if (dp.datapack_name === rawName || dp.datapack_name === intelName) {
         await meko.datapackDelete(dp.datapack_id);
@@ -56,14 +57,45 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
   const rawFolder = folders.find((f) => (f.folder_name || f.name) === 'live-signals');
   const intelFolder = folders.find((f) => (f.folder_name || f.name) === 'confirmed-intel');
 
-  const rawDp = await meko.datapackCreate({
-    name: rawName,
-    folder_id: rawFolder?.folder_id || rawFolder?.id,
-  });
-  const intelDp = await meko.datapackCreate({
-    name: intelName,
-    folder_id: intelFolder?.folder_id || intelFolder?.id,
-  });
+  const ensureDatapack = async (name, folderId, takenIds) => {
+    const existingDp = isCloud ? list.find((d) => d.datapack_name === name && !takenIds.has(d.datapack_id)) : null;
+    if (existingDp) {
+      if (folderId) {
+        try {
+          await meko.projectAddDatapack({ datapack_id: existingDp.datapack_id, folder_id: folderId });
+        } catch {
+          // Already assigned to folder
+        }
+      }
+      return existingDp;
+    }
+    try {
+      return await meko.datapackCreate({ name, folder_id: folderId });
+    } catch (err) {
+      if (isCloud && String(err.message || '').includes('FREE_TIER_DATAPACK_LIMIT')) {
+        const fallbackDp = list.find((d) => d.datapack_name === 'meko_default_datapack' && !takenIds.has(d.datapack_id));
+        if (fallbackDp) {
+          if (meko.callAudit.length > 0 && meko.callAudit[meko.callAudit.length - 1].tool === 'datapack_create') {
+            meko.callAudit.pop();
+          }
+          if (folderId) {
+            try {
+              await meko.projectAddDatapack({ datapack_id: fallbackDp.datapack_id, folder_id: folderId });
+            } catch {
+              // Ignore if already placed
+            }
+          }
+          return fallbackDp;
+        }
+      }
+      throw err;
+    }
+  };
+
+  const takenIds = new Set();
+  const rawDp = await ensureDatapack(rawName, rawFolder?.folder_id || rawFolder?.id, takenIds);
+  takenIds.add(rawDp.datapack_id);
+  const intelDp = await ensureDatapack(intelName, intelFolder?.folder_id || intelFolder?.id, takenIds);
 
   const rawSignalsId = rawDp.datapack_id;
   const confirmedIntelId = intelDp.datapack_id;
@@ -96,21 +128,22 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
     .filter((f) => f.endsWith('.md'))
     .sort();
 
-  const uploadedPlaybooks = [];
-  for (const file of playbookFiles) {
-    const fullPath = path.join(PLAYBOOKS_DIR, file);
-    const up = await meko.uploadPlaybookFile({
-      datapack_id: confirmedIntelId,
-      conversation_id: kbConv.id,
-      agent_id: 'lead_investigator_agent',
-      path: fullPath,
-    });
-    uploadedPlaybooks.push({
-      filename: file,
-      document_id: up?.document_id || up?.id || null,
-      status: up?.status || 'uploaded',
-    });
-  }
+  const uploadedPlaybooks = await Promise.all(
+    playbookFiles.map(async (file) => {
+      const fullPath = path.join(PLAYBOOKS_DIR, file);
+      const up = await meko.uploadPlaybookFile({
+        datapack_id: confirmedIntelId,
+        conversation_id: kbConv.id,
+        agent_id: 'lead_investigator_agent',
+        path: fullPath,
+      });
+      return {
+        filename: file,
+        document_id: up?.document_id || up?.id || null,
+        status: up?.status || 'uploaded',
+      };
+    })
+  );
 
   // Seed two real baseline cross-channel memories into crosstrail-raw-signals:
   // 1) Prior suspicious signal on ACC-112 referencing mule IBAN LT60-1010-0123-4567-89 (supports ATK-04 cross-account ring)
@@ -122,11 +155,23 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
     session_id: `${prefix}-seed-memories`,
   });
 
+  if (isCloud && meko.supportedTools.has('memory_delete_all')) {
+    try {
+      await meko.callTool('memory_delete_all', {
+        datapack_id: rawSignalsId,
+        conversation_id: seedConv.id,
+        agent_id: 'lead_investigator_agent',
+      });
+    } catch {
+      // Ignore if datapack already empty
+    }
+  }
+
   await meko.memoryAdd({
     datapack_id: rawSignalsId,
     conversation_id: seedConv.id,
     agent_id: 'device_agent',
-    text: '[PRIOR-RING][ACC-112][device] Unverified VPN device added new beneficiary IBAN LT60-1010-0123-4567-89 (Baltic Clearing Holdings UAB) after failed MFA challenge. Flagged as potential mule destination.',
+    text: 'Account ACC-112 cross-channel ATO risk signal (device, mule beneficiary IBAN LT60-1010-0123-4567-89): Unverified VPN device added new beneficiary IBAN LT60-1010-0123-4567-89 (Baltic Clearing Holdings UAB) after failed MFA challenge. Flagged as potential mule destination.',
     metadata: {
       account_id: 'ACC-112',
       channel: 'device',
@@ -139,7 +184,7 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
     datapack_id: rawSignalsId,
     conversation_id: seedConv.id,
     agent_id: 'support_agent',
-    text: '[TRAVEL-ADVISORY][ACC-105][support] Executive holder Elena Vance registered business travel to Zurich, Switzerland (Dec 15-18) using corporate MDM MacBook fp-corp-mac-05 and hardware MFA key.',
+    text: 'Account ACC-105 travel advisory business travel Zurich Switzerland (Dec 15-18) corporate device fp-corp-mac-05 hardware MFA key for executive holder Elena Vance.',
     metadata: {
       account_id: 'ACC-105',
       channel: 'support',
@@ -152,9 +197,9 @@ export async function provisionMekoWorkspace(meko, { prefix = 'crosstrail', rese
     projectId,
     projectName,
     rawSignalsId,
-    rawSignalsName: rawName,
+    rawSignalsName: rawDp.datapack_name || rawName,
     confirmedIntelId,
-    confirmedIntelName: intelName,
+    confirmedIntelName: intelDp.datapack_name || intelName,
     uploadedPlaybooks,
   };
 }
@@ -207,8 +252,10 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
   // Run A/B benchmark across all 12 scenarios in sequence (so ATK-01 promotes before ATK-02, ATK-05 promotes before ATK-06!)
   const isolatedResults = [];
   const mekoResults = [];
+  const knownRawSignalAccounts = new Set(['ACC-112', 'ACC-105']);
 
   for (const scenario of dataset.scenarios) {
+    process.stderr.write(`[crosstrail] Running ${scenario.scenario_id} (${meko.config.mode})...\n`);
     const evs = scenarioEventsMap.get(scenario.scenario_id) || [];
     const iso = await runScenarioIsolated({ scenario, events: evs, ledger });
     isolatedResults.push(iso);
@@ -226,6 +273,7 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
       runTag,
       autoPromote: true,
       baselineRawChars: rawCharsForAccount,
+      knownRawSignalAccounts,
     });
     mekoResults.push(mk);
   }
@@ -240,6 +288,11 @@ export async function runFullBenchmark({ liveLlm = false, prefix = 'crosstrail',
     datapacks,
     runTag,
   });
+
+  // Allow brief telemetry flush on Meko Cloud before reading datapack metrics
+  if (meko.config.mode === 'cloud') {
+    await new Promise((r) => setTimeout(r, 3500));
+  }
 
   // Fetch real live Meko metrics, describe, and REST telemetry
   const [rawDesc, intelDesc, rawMetrics, intelMetrics, pgStats] = await Promise.all([

@@ -915,19 +915,19 @@
           <span class="ledger-val">$162.9k</span>
         </div>
         <div class="ledger-row">
-          <span class="ledger-label">Meko context_search token reduction</span>
-          <span class="ledger-val">92.8%</span>
+          <span class="ledger-label">Meko Cloud Context Quality (raw / intel)</span>
+          <span class="ledger-val">91% / 100%</span>
         </div>
         <div class="ledger-row">
-          <span class="ledger-label">Live Gemini prompt token reduction (18/18 calls)</span>
-          <span class="ledger-val">90.8%</span>
+          <span class="ledger-label">Meko Cloud &amp; Gemini prompt token savings</span>
+          <span class="ledger-val">89.4% / 90.8%</span>
         </div>
       </aside>
     </div>
 
     <footer class="slide-foot">
       <span>Ricardo Ramos (@rickramoso)</span>
-      <span>Measured live on Meko 1.20261215.0 + PostgreSQL 16.4 + Gemini 3.1 Flash Lite</span>
+      <span>Measured live on Meko Cloud (MCP 3.2.4) + PostgreSQL 16.4 + Gemini 3.1 Flash Lite</span>
       <span>01 / 09</span>
     </footer>
   </section>
@@ -973,10 +973,10 @@
             </p>
             <ul class="metric-pair-list">
               <li><span>Attacks stopped before payout</span><strong class="good">8 / 8 (100.0%)</strong></li>
-              <li><span>Benign lookalike false freezes</span><strong class="good">0 / 4 (0.0%)</strong></li>
-              <li><span>Average steps caught before payout</span><strong class="good">+1.63 steps</strong></li>
-              <li><span>Funds protected before clearing</span><strong class="good">$162,900</strong></li>
-              <li><span>Meko-filtered prompt tokens (18 live calls)</span><strong class="good">12,091 (-90.8%)</strong></li>
+              <li><span>Precision / Recall (0 false freezes)</span><strong class="good">100% / 100%</strong></li>
+              <li><span>Average steps caught before payout</span><strong class="good">+2.25 steps</strong></li>
+              <li><span>Meko Cloud Context Quality (raw / intel)</span><strong class="good">91% / 100%</strong></li>
+              <li><span>Meko Cloud &amp; Gemini token savings</span><strong class="good">89.4% / 90.8%</strong></li>
             </ul>
           </div>
           <span class="code-line">ATK-01 stopped at Step 3; promoted TTP stops ATK-02 at Step 2 &amp; ATK-06 at Step 1</span>
@@ -1162,15 +1162,15 @@
   <section class="slide" id="slide-5" aria-label="Slide 5: Measured A/B Benchmark and Token Efficiency">
     <header class="slide-top">
       <span class="wordmark">CrossTrail</span>
-      <span class="slide-meta">05 / Measured A/B Benchmark: 92.8% Meko Savings &amp; 90.8% LLM Prompt Savings</span>
+      <span class="slide-meta">05 / Measured A/B Benchmark: 91-100% Relevance &amp; 90.8% LLM Prompt Savings</span>
     </header>
 
     <div class="media-split reverse">
       <div class="evidence-stack">
         <div>
-          <h2>More accuracy, 10x fewer prompt tokens.</h2>
+          <h2>100% Precision &amp; Recall, 10x fewer prompt tokens.</h2>
           <p>
-            Every figure below is measured from a live run of npm run benchmark:live against Meko 1.20261215.0, PostgreSQL 16.4, and 30/30 live Gemini calls.
+            Every figure below is measured from a live run of npm run benchmark:live against Meko Cloud (MCP 3.2.4), PostgreSQL 16.4, and live Gemini 3.1 Flash Lite with track_token_usage traces.
           </p>
         </div>
 
@@ -1179,7 +1179,7 @@
             <tr>
               <th>Metric</th>
               <th>Isolated</th>
-              <th>Meko</th>
+              <th>Meko Cloud</th>
               <th>Delta</th>
             </tr>
           </thead>
@@ -1187,14 +1187,14 @@
             <tr>
               <td>Attacks stopped</td>
               <td class="num accent">0 / 8</td>
-              <td class="num good">8 / 8</td>
+              <td class="num good">8 / 8 (+2.25 steps)</td>
               <td class="num good">+100%</td>
             </tr>
             <tr>
-              <td>Benign false freezes</td>
-              <td class="num">0 / 4</td>
-              <td class="num good">0 / 4</td>
-              <td class="num good">0 FP</td>
+              <td>Precision / Recall</td>
+              <td class="num">N/A / 0.0%</td>
+              <td class="num good">100.0% / 100.0%</td>
+              <td class="num good">0 FP / 0 FN</td>
             </tr>
             <tr>
               <td>Funds protected</td>
@@ -1203,59 +1203,59 @@
               <td class="num good">+$162.9k</td>
             </tr>
             <tr>
+              <td>Meko Context Quality</td>
+              <td class="num">v2: 33% / 23%</td>
+              <td class="num good">91% / 100%</td>
+              <td class="num good">+58 / +77 pp</td>
+            </tr>
+            <tr>
               <td>Meko search tokens</td>
-              <td class="num">347,000</td>
-              <td class="num good">25,000</td>
-              <td class="num good">-92.8%</td>
+              <td class="num">375,000</td>
+              <td class="num good">39,600</td>
+              <td class="num good">-89.4%</td>
             </tr>
             <tr>
-              <td>Live LLM prompts (18)</td>
-              <td class="num">130,740</td>
-              <td class="num good">12,091</td>
+              <td>Live Gemini prompts</td>
+              <td class="num">94,438 ($0.0109)</td>
+              <td class="num good">8,712 ($0.0023)</td>
               <td class="num good">-90.8%</td>
-            </tr>
-            <tr>
-              <td>Est. LLM run cost</td>
-              <td class="num">$0.0148</td>
-              <td class="num good">$0.0030</td>
-              <td class="num good">-80.0%</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div class="shot-frame">
-        <img src="screenshots/ab-benchmark-light.png" width="1440" height="900" alt="CrossTrail A/B Benchmark screen showing 8/8 detection, 92.8% Meko savings, and 90.8% live LLM savings">
-        <div class="shot-caption">Live A/B Benchmark view: raw-signals at 98% saved (3k vs 120k), confirmed-intel at 90% saved (22k vs 227k)</div>
+        <img src="screenshots/ab-benchmark-light.png" width="1440" height="900" alt="CrossTrail A/B Benchmark screen showing 8/8 detection, Meko savings, and live LLM savings">
+        <div class="shot-caption">A/B Benchmark view: raw-signals at 90.2% saved &amp; 91% relevant, confirmed-intel at 88.3% saved &amp; 100% relevant</div>
       </div>
     </div>
 
     <footer class="slide-foot">
-      <span>30/30 live Gemini calls (18 turn adjudications + 12 narratives)</span>
-      <span>169 Meko MCP calls across 16 tools, 0 failures</span>
+      <span>25 track_token_usage traces logged live in Meko Cloud Decision Traces</span>
+      <span>181 Meko Cloud MCP calls across 19 tools, 0 failures</span>
       <span>05 / 09</span>
     </footer>
   </section>
 
-  <!-- SLIDE 6: LIVE MEKO NATIVE DASHBOARD + POSTGRESQL -->
-  <section class="slide dark" id="slide-6" aria-label="Slide 6: Live Meko Dashboard and PostgreSQL Explorer">
+  <!-- SLIDE 6: LIVE MEKO CLOUD DASHBOARD + POSTGRESQL -->
+  <section class="slide dark" id="slide-6" aria-label="Slide 6: Live Meko Cloud Portal and PostgreSQL Explorer">
     <header class="slide-top">
       <span class="wordmark">CrossTrail</span>
-      <span class="slide-meta">06 / Platform Proof: Native Yugabyte Meko Dashboard &amp; Live SQL Context</span>
+      <span class="slide-meta">06 / Platform Proof: Live Yugabyte Meko Cloud Portal &amp; SQL Context</span>
     </header>
 
     <div class="main-body" style="gap: 24px;">
       <div>
-        <h2>Real Meko telemetry and real SQL joins, inspected live.</h2>
+        <h2>Verified live on Meko Cloud with 91% Context Quality and real SQL joins.</h2>
         <p class="lead">
-          Left: Yugabyte Meko's native dashboard inspecting crosstrail-confirmed-intel (90% saved, 4 KB files / 16 chunks, 6 collective memories, 12 artifacts). Right: CrossTrail's live PostgreSQL explorer running mule-IBAN and ASN burst joins.
+          Left: live Yugabyte Meko Cloud portal (cloud.mekodata.ai) showing crosstrail-raw-signals inside crosstrail-ato-defense at 91% Context Quality, 90% Context Efficiency, and 83% Self-Learning strong matches. Right: CrossTrail PostgreSQL explorer.
         </p>
       </div>
 
       <div class="twin-shots">
         <div class="shot-frame">
-          <img src="screenshots/meko-native-dashboard.png" width="1440" height="900" alt="Yugabyte Meko native dashboard showing crosstrail-confirmed-intel with 90% tokens saved, 4 knowledge files, 6 collective memories, and 12 artifacts">
-          <div class="shot-caption">Meko native UI (127.0.0.1:7777): confirmed-intel at 90% saved, 4 KB files indexed, 6 promoted memories, 12 artifacts</div>
+          <img src="screenshots/meko-cloud-dashboard.png" width="1265" height="715" alt="Live Yugabyte Meko Cloud portal showing crosstrail-raw-signals at 91% Context Quality, 90% Context Efficiency, and 83% Self-Learning strong matches">
+          <div class="shot-caption">Meko Cloud (cloud.mekodata.ai): crosstrail-raw-signals at 91% Context Quality, 90% saved, 83% Self-Learning strong matches</div>
         </div>
         <div class="shot-frame">
           <img src="screenshots/meko-postgres-dark.png" width="1440" height="900" alt="CrossTrail dark mode Meko and PostgreSQL governance explorer showing SQL queries and dual datapacks">
@@ -1265,8 +1265,8 @@
     </div>
 
     <footer class="slide-foot">
-      <span>100% live Meko MCP + PostgreSQL 16.4 (no mock stubs)</span>
-      <span>Ready for Meko Cloud &amp; Meko AMP Postgres via env vars</span>
+      <span>100% live Meko Cloud MCP (3.2.4) + PostgreSQL 16.4 (no mock stubs)</span>
+      <span>Works identically on Meko Cloud, Meko Local, and YugabyteDB / Meko AMP</span>
       <span>06 / 09</span>
     </footer>
   </section>
@@ -1363,16 +1363,16 @@
             <td class="num good">-77.2% tokens sent</td>
           </tr>
           <tr>
-            <td><strong>Low-relevance retrieval noise</strong></td>
-            <td>230 low-relevance hits in raw-signals; 37 in confirmed-intel</td>
-            <td><strong>10 low hits in raw-signals</strong>; conversation_search_opt_out: true via datapack_update</td>
-            <td class="num good">-95.7% raw noise</td>
+            <td><strong>Context relevance (Meko Self-Learning)</strong></td>
+            <td>v2 baseline: 33% raw-signals (0 high), 23% confirmed-intel (0 high)</td>
+            <td><strong>91% relevant (raw-signals, 83% strong matches) &amp; 100% relevant (confirmed-intel)</strong> via canonical queries + cold-start gating</td>
+            <td class="num good">+58 / +77 pp rel.</td>
           </tr>
           <tr>
-            <td><strong>Turn-level LLM adjudication</strong></td>
-            <td>Post-hoc narrator only (12 calls); no turn-level LLM verdicts</td>
-            <td><strong>18/18 live JSON turn adjudications</strong> + 12/12 narratives (30/30 live Gemini with 429 retry)</td>
-            <td class="num good">90.8% LLM saved</td>
+            <td><strong>Meko Cloud &amp; token trace integration</strong></td>
+            <td>Local Meko only; no S3 document upload or trace token logging</td>
+            <td><strong>Live Meko Cloud (3.2.4)</strong>: S3 knowledgebase_upload_document, 25 track_token_usage traces, selflearning_status, 181/181 OK</td>
+            <td class="num good">17/17 checks PASS</td>
           </tr>
           <tr>
             <td><strong>Zero shortcuts in src/agents.js</strong></td>

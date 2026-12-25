@@ -444,6 +444,12 @@
         '0 false positives',
       ],
       [
+        'Precision / Recall (attack detection)',
+        `N/A / ${iso.detection_rate_pct}% (0 TP, ${iso.false_positives} FP)`,
+        `100.0% / ${mk.detection_rate_pct}% (${mk.attacks_caught_before_takeover} TP, ${mk.false_positives} FP, 0 FN)`,
+        `+${mk.detection_rate_pct} pp recall, 0 false freezes`,
+      ],
+      [
         'Average steps caught early',
         `${iso.avg_steps_early} steps`,
         `${mk.avg_steps_early} steps`,
@@ -504,8 +510,8 @@
 
     $('token-efficiency-stats').innerHTML = [
       ['Meko Reduction', `${tok.saved_pct}%`],
-      ['Raw Signals Datapack', `${tok.raw_datapack_saved_pct ?? 0}% saved`],
-      ['Confirmed Intel Datapack', `${tok.intel_datapack_saved_pct ?? 0}% saved`],
+      ['Raw Signals Datapack', `${tok.raw_datapack_saved_pct ?? 0}% saved · ${tok.raw_context_relevance_pct ?? 0}% rel.`],
+      ['Confirmed Intel Datapack', `${tok.intel_datapack_saved_pct ?? 0}% saved · ${tok.intel_context_relevance_pct ?? 0}% rel.`],
       ['LLM Prompt Reduction', llmEff ? `${llmEff.llm_saved_pct}% (${llmEff.live_adjudication_calls}/${llmEff.adjudication_calls} live)` : `${tok.meko_searches} searches`],
     ]
       .map(([k, v]) => `<div class="kv-cell"><span class="kv-label">${esc(k)}</span><span class="kv-value">${esc(v)}</span></div>`)
@@ -521,7 +527,7 @@
           <td><span class="mini-badge ${verdictClass(i.verdict)}">${esc(i.verdict)}</span> (step ${i.decided_at_step})</td>
           <td><span class="mini-badge ${verdictClass(c.verdict)}">${esc(c.verdict)}</span> (step ${c.decided_at_step}, risk ${c.risk_score})</td>
           <td><strong>${c.steps_early > 0 ? `-${c.steps_early} step(s)` : '0'}</strong></td>
-          <td>${c.matched_promoted_learning ? `Yes (${esc(c.uses_promoted_from)})` : 'No'}</td>
+          <td>${c.matched_promoted_learning ? `Yes (${esc(c.uses_promoted_from || 'promoted TTP')})` : 'No'}</td>
           <td><button type="button" class="btn-secondary btn-sm jump-case-btn" data-case-id="${esc(c.scenario_id)}">Inspect trace</button></td>
         </tr>`;
       })
@@ -559,7 +565,7 @@
       ['Datapack ID', (r.datapacks.rawSignalsId || '').slice(0, 18) + '...'],
       ['Risk Memories', String(rawD.memory_count ?? 0)],
       ['Conversations', String(rawD.conversation_count ?? 0)],
-      ['Filtered Searches', `${rawM.searches ?? 0} (memory + account)`],
+      ['Context Relevance', `${rawM.context_relevance?.relevant_pct ?? 0}% (${rawM.context_relevance?.high ?? 0}H / ${rawM.context_relevance?.mid ?? 0}M)`],
       ['Noise Filtered Out', `${r.dataset_summary.noise_filtered_pct}%`],
       ['Tokens Saved', `${rawM.context_efficiency?.saved_pct ?? 0}%`],
     ]
@@ -569,8 +575,8 @@
     $('dp-intel-stats').innerHTML = [
       ['Datapack ID', (r.datapacks.confirmedIntelId || '').slice(0, 18) + '...'],
       ['Playbooks Uploaded', `${(r.datapacks.uploadedPlaybooks || []).length} docs (${intD.knowledge_chunk_count ?? 0} chunks)`],
-      ['Shared Knowledge', `${intD.shared_knowledge_count ?? 0} promoted`],
-      ['Audit Artifacts', `${(r.cases || []).length} (SHA-256)`],
+      ['Shared Knowledge', `${intD.shared_knowledge_count ?? 0} (${intD.collective_memory_count ?? 0} promoted)`],
+      ['Context Relevance', `${intM.context_relevance?.relevant_pct ?? 0}% (${intM.context_relevance?.high ?? 0}H / ${intM.context_relevance?.mid ?? 0}M)`],
       ['Search Isolation', intD.conversation_search_opt_out ? 'KB-only (conv opt-out)' : 'Default'],
       ['Tokens Saved', `${intM.context_efficiency?.saved_pct ?? 0}%`],
     ]
